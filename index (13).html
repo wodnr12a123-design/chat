@@ -1,0 +1,2600 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>채팅</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --accent: #7C6FF7; --accent-dark: #5A52D5;
+    --bg: #f7f7f8; --surface: #ffffff; --border: #e4e4e7;
+    --text: #18181b; --text-muted: #71717a; --text-light: #a1a1aa;
+    --bubble-me: #7C6FF7; --bubble-other: #f0f0f5;
+    --sidebar-w: 260px;
+  }
+  html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+  body { background: var(--bg); }
+
+  /* ── AUTH ── */
+  #authScreen { width:100%; height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); }
+  .auth-card { background:var(--surface); border-radius:20px; border:1px solid var(--border); padding:40px 36px; width:360px; display:flex; flex-direction:column; gap:18px; box-shadow:0 4px 24px rgba(0,0,0,0.06); }
+  .auth-card h1 { font-size:22px; font-weight:600; color:var(--text); }
+  .auth-card p { font-size:14px; color:var(--text-muted); margin-top:-10px; }
+  .auth-card input, .auth-card select { width:100%; padding:10px 14px; border:1px solid var(--border); border-radius:10px; font-size:14px; color:var(--text); background:var(--bg); outline:none; font-family:inherit; }
+  .auth-card input:focus, .auth-card select:focus { border-color:var(--accent); background:white; }
+  .auth-card button { width:100%; padding:11px; background:var(--accent); color:white; border:none; border-radius:10px; font-size:15px; font-weight:500; cursor:pointer; }
+  .auth-card button:hover { background:var(--accent-dark); }
+  .auth-error { font-size:13px; color:#e24b4a; text-align:center; min-height:16px; }
+  .auth-avatar-pick { display:flex; align-items:center; gap:12px; }
+  .auth-avatar-preview { width:56px; height:56px; border-radius:50%; object-fit:cover; border:2px solid var(--border); cursor:pointer; flex-shrink:0; background:var(--bg); display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:600; color:white; }
+  .auth-avatar-preview img { width:100%; height:100%; border-radius:50%; object-fit:cover; display:none; }
+  .auth-avatar-label { font-size:13px; color:var(--text-muted); }
+  .auth-avatar-label span { color:var(--accent); cursor:pointer; }
+
+  /* ── APP ── */
+  #app { display:none; width:100%; height:100vh; }
+  .layout { display:flex; height:100vh; }
+
+  /* ── SIDEBAR ── */
+  .sidebar { width:var(--sidebar-w); background:var(--surface); border-right:1px solid var(--border); display:flex; flex-direction:column; flex-shrink:0; }
+  .sidebar-top { padding:14px 12px 10px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px; }
+  .sidebar-top h2 { font-size:14px; font-weight:600; color:var(--text); flex:1; }
+  .my-profile-btn { display:flex; align-items:center; gap:7px; cursor:pointer; padding:4px 6px; border-radius:8px; transition:background 0.12s; }
+  .my-profile-btn:hover { background:var(--bg); }
+  .logout-btn { font-size:11px; color:var(--text-muted); border:none; background:none; cursor:pointer; padding:0; flex-shrink:0; }
+  .logout-btn:hover { color:#e24b4a; }
+
+  .section-label { padding:10px 12px 3px; font-size:11px; font-weight:600; color:var(--text-light); text-transform:uppercase; letter-spacing:0.06em; }
+  .new-room-row { display:flex; gap:5px; padding:5px 10px; }
+  .new-room-row input { flex:1; padding:6px 10px; border:1px solid var(--border); border-radius:8px; font-size:13px; background:var(--bg); color:var(--text); outline:none; }
+  .new-room-row input:focus { border-color:var(--accent); }
+  .new-room-row button { padding:6px 10px; background:var(--accent); color:white; border:none; border-radius:8px; font-size:12px; cursor:pointer; white-space:nowrap; }
+
+  .room-list { overflow-y:auto; padding:3px 6px; }
+  .room-list.channels { max-height:200px; }
+  .room-list.dms { flex:1; }
+  .room-item { display:flex; align-items:center; gap:8px; padding:7px 8px; border-radius:8px; cursor:pointer; transition:background 0.12s; }
+  .room-item:hover { background:var(--bg); }
+  .room-item.active { background:#eeecfd; }
+  .room-item.active .room-name { color:var(--accent); font-weight:600; }
+  .room-icon { width:28px; height:28px; border-radius:7px; background:var(--bg); display:flex; align-items:center; justify-content:center; font-size:13px; flex-shrink:0; border:1px solid var(--border); }
+  .room-name { font-size:13px; font-weight:500; color:var(--text); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .unread-dot { width:7px; height:7px; border-radius:50%; background:var(--accent); flex-shrink:0; }
+  .new-dm-btn { display:flex; align-items:center; gap:7px; padding:6px 8px; border-radius:8px; cursor:pointer; color:var(--text-muted); font-size:13px; margin:2px 6px; }
+  .new-dm-btn:hover { background:var(--bg); color:var(--accent); }
+  .divider { height:1px; background:var(--border); margin:4px 0; }
+  .sidebar-scroll { display:flex; flex-direction:column; flex:1; overflow:hidden; }
+
+  /* 온라인 패널 */
+  .online-users-panel { position:absolute; left:var(--sidebar-w); bottom:60px; width:200px; background:var(--surface); border:1px solid var(--border); border-radius:12px; box-shadow:0 4px 20px rgba(0,0,0,0.1); z-index:200; padding:8px 0; display:none; }
+  .online-users-panel.show { display:block; }
+  .online-user-item { display:flex; align-items:center; gap:8px; padding:7px 12px; cursor:pointer; font-size:13px; color:var(--text); }
+  .online-user-item:hover { background:var(--bg); }
+  .panel-title { font-size:11px; color:var(--text-light); padding:3px 12px 5px; font-weight:600; text-transform:uppercase; }
+
+  /* ── AVATAR ── */
+  .avatar { width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:600; flex-shrink:0; color:white; overflow:hidden; position:relative; }
+  .avatar.sm { width:22px; height:22px; font-size:9px; }
+  .avatar.md { width:34px; height:34px; font-size:13px; }
+  .avatar.lg { width:52px; height:52px; font-size:20px; }
+  .avatar img { width:100%; height:100%; object-fit:cover; border-radius:50%; position:absolute; inset:0; }
+
+  /* 상태 표시 */
+  .status-dot { width:9px; height:9px; border-radius:50%; border:2px solid var(--surface); position:absolute; bottom:0; right:0; }
+  .status-online { background:#1D9E75; }
+  .status-busy { background:#e24b4a; }
+  .status-away { background:#BA7517; }
+  .status-offline { background:#a1a1aa; }
+  .avatar-wrap { position:relative; display:inline-flex; flex-shrink:0; }
+
+  /* ── CHAT AREA ── */
+  .chat-area { flex:1; display:flex; flex-direction:column; min-width:0; }
+  .chat-header { padding:12px 16px; border-bottom:1px solid var(--border); background:var(--surface); display:flex; align-items:center; gap:10px; }
+  .chat-header-info h3 { font-size:14px; font-weight:600; color:var(--text); }
+  .chat-header-info p { font-size:11px; color:var(--text-muted); margin-top:1px; }
+
+  /* 검색 */
+  .search-bar { padding:8px 14px; border-bottom:1px solid var(--border); background:var(--surface); display:none; align-items:center; gap:8px; }
+  .search-bar.show { display:flex; }
+  .search-input { flex:1; padding:7px 12px; border:1px solid var(--border); border-radius:20px; font-size:13px; color:var(--text); background:var(--bg); outline:none; font-family:inherit; }
+  .search-input:focus { border-color:var(--accent); background:white; }
+  .search-count { font-size:12px; color:var(--text-muted); white-space:nowrap; }
+  .search-nav { display:flex; gap:4px; }
+  .search-nav button { width:26px; height:26px; border:none; background:none; cursor:pointer; color:var(--text-muted); font-size:16px; border-radius:6px; display:flex; align-items:center; justify-content:center; }
+  .search-nav button:hover { background:var(--bg); color:var(--accent); }
+  .search-close { background:none; border:none; cursor:pointer; color:var(--text-muted); font-size:16px; padding:0; }
+  .msg-highlight { background:#FFF3B0 !important; border-radius:4px; }
+  .msg-highlight-current { background:#FFD700 !important; border-radius:4px; }
+  .dm-badge { background:#E1F5EE; color:#0F6E56; border-radius:6px; font-size:10px; font-weight:600; padding:2px 6px; margin-left:5px; }
+
+  .messages { flex:1; overflow-y:auto; padding:14px 16px 8px; display:flex; flex-direction:column; gap:3px; background:var(--bg); }
+  .date-divider { text-align:center; font-size:11px; color:var(--text-light); margin:10px 0 6px; position:relative; }
+  .date-divider::before { content:''; position:absolute; left:0; right:0; top:50%; height:1px; background:var(--border); }
+  .date-divider span { position:relative; background:var(--bg); padding:0 10px; }
+
+  .msg-group { display:flex; flex-direction:column; gap:2px; margin-bottom:6px; }
+  .msg-row { display:flex; align-items:flex-end; gap:8px; position:relative; }
+  .msg-row.me { flex-direction:row-reverse; }
+  .msg-meta { display:flex; align-items:center; gap:6px; margin-bottom:3px; }
+  .sender-name { font-size:12px; font-weight:600; color:var(--text-muted); cursor:pointer; }
+  .sender-name:hover { color:var(--accent); }
+
+  .bubble-wrap { position:relative; max-width:65%; }
+  .bubble { padding:8px 13px; border-radius:16px; font-size:14px; line-height:1.55; word-break:break-word; background:var(--bubble-other); color:var(--text); border-bottom-left-radius:4px; }
+  .me .bubble { background:var(--bubble-me); color:white; border-bottom-left-radius:16px; border-bottom-right-radius:4px; }
+  .bubble img.chat-img { max-width:200px; max-height:180px; border-radius:10px; display:block; cursor:pointer; }
+  .msg-time { font-size:10px; color:var(--text-light); align-self:flex-end; flex-shrink:0; margin-bottom:2px; }
+
+  /* 이모지 반응 */
+  .reactions { display:flex; flex-wrap:wrap; gap:3px; margin-top:3px; }
+  .reaction-btn { background:var(--surface); border:1px solid var(--border); border-radius:999px; padding:2px 7px; font-size:12px; cursor:pointer; display:flex; align-items:center; gap:3px; transition:transform 0.1s; }
+  .reaction-btn:hover { transform:scale(1.1); }
+  .reaction-btn.mine { background:#eeecfd; border-color:#c5c0f5; }
+  .reaction-btn span { font-size:11px; color:var(--text-muted); font-weight:500; }
+  .emoji-picker-pop { position:absolute; bottom:calc(100% + 6px); background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:6px 8px; display:flex; gap:4px; z-index:100; box-shadow:0 4px 16px rgba(0,0,0,0.1); }
+  .emoji-picker-pop button { background:none; border:none; font-size:18px; cursor:pointer; padding:3px; border-radius:6px; transition:transform 0.1s; }
+  .emoji-picker-pop button:hover { transform:scale(1.2); }
+  .msg-row.me .emoji-picker-pop { right:0; }
+  .react-trigger { opacity:0; background:var(--surface); border:1px solid var(--border); border-radius:999px; padding:2px 6px; font-size:11px; cursor:pointer; color:var(--text-muted); transition:opacity 0.15s; position:absolute; bottom:18px; }
+  .msg-row:not(.me) .react-trigger { right:-32px; }
+  .msg-row.me .react-trigger { left:-32px; }
+  .msg-row:hover .react-trigger { opacity:1; }
+  .delete-trigger { opacity:0; background:var(--surface); border:1px solid var(--border); border-radius:999px; padding:2px 6px; font-size:11px; cursor:pointer; color:#e24b4a; transition:opacity 0.15s; position:absolute; bottom:-2px; }
+  .msg-row.me .delete-trigger { left:-32px; }
+  .msg-row:hover .delete-trigger { opacity:1; }
+  .delete-room-btn { margin-left:auto; padding:5px 10px; background:none; border:1px solid #e4e4e7; border-radius:8px; font-size:12px; color:#e24b4a; cursor:pointer; transition:all 0.15s; }
+  .delete-room-btn:hover { background:#FCEBEB; border-color:#e24b4a; }
+
+  /* 입력 */
+  .typing-bar { padding:4px 16px; background:var(--bg); min-height:24px; font-size:12px; color:var(--text-muted); display:flex; align-items:center; gap:6px; }
+  .dots span { display:inline-block; width:4px; height:4px; border-radius:50%; background:var(--text-muted); animation:dot 1.2s infinite; margin:0 1px; }
+  .dots span:nth-child(2) { animation-delay:0.2s; }
+  .dots span:nth-child(3) { animation-delay:0.4s; }
+  @keyframes dot { 0%,80%,100%{transform:translateY(0);opacity:0.4} 40%{transform:translateY(-4px);opacity:1} }
+
+  .input-bar { padding:10px 12px; background:var(--surface); border-top:1px solid var(--border); display:flex; align-items:flex-end; gap:7px; position:relative; }
+  .icon-btn { width:32px; height:32px; border-radius:8px; background:var(--bg); border:1px solid var(--border); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0; }
+  .icon-btn:hover { background:var(--border); }
+  .msg-input { flex:1; padding:8px 12px; border:1px solid var(--border); border-radius:12px; font-size:14px; color:var(--text); background:var(--bg); outline:none; resize:none; max-height:120px; line-height:1.5; font-family:inherit; }
+  .msg-input:focus { border-color:var(--accent); background:white; }
+  .send-btn { width:34px; height:34px; border-radius:50%; background:var(--accent); border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .send-btn:hover { background:var(--accent-dark); }
+  .send-btn svg { width:15px; height:15px; fill:white; }
+  .img-preview-bar { padding:6px 12px; background:var(--surface); border-top:1px solid var(--border); display:none; align-items:center; gap:10px; }
+  .img-preview-bar img { height:40px; border-radius:7px; object-fit:cover; }
+  .remove-img { background:none; border:none; font-size:16px; cursor:pointer; color:var(--text-muted); }
+
+  .plus-btn { font-size:20px; font-weight:400; color:var(--accent) !important; border-color:var(--accent) !important; transition:all 0.15s; }
+  .plus-btn.open { background:var(--accent) !important; color:white !important; transform:rotate(45deg); }
+  .tool-tray { position:fixed; bottom:80px; left:20px; background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:10px 8px; box-shadow:0 4px 20px rgba(0,0,0,0.12); display:none; z-index:300; flex-direction:row; flex-wrap:wrap; gap:4px; width:244px; }
+  .tool-tray.show { display:flex; }
+  .tool-tray-btn { display:flex; flex-direction:column; align-items:center; gap:4px; width:54px; padding:8px 4px; background:none; border:1px solid var(--border); border-radius:12px; cursor:pointer; transition:all 0.15s; font-size:22px; }
+  .tool-tray-btn:hover { background:#eeecfd; border-color:var(--accent); transform:scale(1.05); }
+  .tool-label { font-size:10px; color:var(--text-muted); font-weight:500; white-space:nowrap; }
+
+  /* 이모티콘 패널 */
+  .emoji-panel { position:fixed; bottom:80px; left:20px; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:0; box-shadow:0 4px 20px rgba(0,0,0,0.12); display:none; z-index:300; width:300px; overflow:hidden; }
+  .emoji-panel.show { display:block; }
+  .emoji-tabs { display:flex; border-bottom:1px solid var(--border); padding:4px 6px 0; gap:2px; overflow-x:auto; }
+  .emoji-tabs::-webkit-scrollbar { display:none; }
+  .emoji-tab { background:none; border:none; font-size:16px; cursor:pointer; padding:5px 7px; border-radius:8px 8px 0 0; border-bottom:2px solid transparent; transition:background 0.12s; flex-shrink:0; }
+  .emoji-tab:hover { background:var(--bg); }
+  .emoji-tab.active { border-bottom-color:var(--accent); background:var(--bg); }
+  .emoji-panel-grid { display:grid; grid-template-columns:repeat(9,1fr); gap:1px; padding:8px; max-height:200px; overflow-y:auto; }
+  .emoji-panel-grid::-webkit-scrollbar { width:3px; }
+  .emoji-panel-grid::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+  .emoji-panel button { background:none; border:none; font-size:18px; cursor:pointer; padding:3px; border-radius:6px; text-align:center; transition:transform 0.1s; }
+  .emoji-panel button:hover { transform:scale(1.2); background:var(--bg); }
+
+  /* ── 프로필 카드 모달 ── */
+  .modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.4); z-index:500; align-items:center; justify-content:center; }
+  .modal-overlay.show { display:flex; }
+  .profile-card { background:var(--surface); border-radius:20px; border:1px solid var(--border); width:300px; overflow:hidden; box-shadow:0 8px 32px rgba(0,0,0,0.14); }
+  .profile-card-banner { height:72px; background:linear-gradient(135deg,#7C6FF7,#5A52D5); }
+  .profile-card-body { padding:0 20px 20px; }
+  .profile-card-avatar { width:64px; height:64px; border-radius:50%; border:3px solid var(--surface); margin-top:-32px; object-fit:cover; overflow:hidden; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:600; color:white; position:relative; cursor:pointer; transition:transform 0.15s; }
+  .profile-card-avatar:hover { transform:scale(1.08); }
+  .profile-card-avatar img { width:100%; height:100%; object-fit:cover; border-radius:50%; display:none; }
+  .profile-card-name { font-size:17px; font-weight:600; color:var(--text); margin-top:8px; }
+  .profile-card-status { font-size:13px; color:var(--text-muted); margin-top:3px; display:flex; align-items:center; gap:5px; }
+  .profile-card-divider { height:1px; background:var(--border); margin:14px 0; }
+  .profile-card-dm { width:100%; padding:9px; background:var(--accent); color:white; border:none; border-radius:10px; font-size:14px; font-weight:500; cursor:pointer; }
+  .profile-card-dm:hover { background:var(--accent-dark); }
+  .modal-close { position:absolute; top:12px; right:14px; background:none; border:none; font-size:20px; cursor:pointer; color:white; z-index:1; }
+
+  /* 내 프로필 편집 모달 */
+  .my-profile-modal { background:var(--surface); border-radius:20px; border:1px solid var(--border); width:320px; padding:24px; box-shadow:0 8px 32px rgba(0,0,0,0.14); position:relative; }
+  .my-profile-modal h3 { font-size:16px; font-weight:600; color:var(--text); margin-bottom:18px; }
+  .profile-edit-avatar { width:72px; height:72px; border-radius:50%; margin:0 auto 14px; cursor:pointer; position:relative; border:2px dashed var(--border); display:flex; align-items:center; justify-content:center; font-size:26px; font-weight:600; color:white; overflow:hidden; }
+  .profile-edit-avatar img { width:100%; height:100%; object-fit:cover; border-radius:50%; display:none; }
+  .profile-edit-avatar .edit-overlay { position:absolute; inset:0; background:rgba(0,0,0,0.35); border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:18px; opacity:0; transition:opacity 0.15s; }
+  .profile-edit-avatar:hover .edit-overlay { opacity:1; }
+  .form-group { margin-bottom:12px; }
+  .form-group label { font-size:12px; font-weight:600; color:var(--text-muted); display:block; margin-bottom:5px; text-transform:uppercase; letter-spacing:0.05em; }
+  .form-group input, .form-group select { width:100%; padding:9px 12px; border:1px solid var(--border); border-radius:10px; font-size:14px; color:var(--text); background:var(--bg); outline:none; font-family:inherit; }
+  .form-group input:focus, .form-group select:focus { border-color:var(--accent); background:white; }
+  .save-btn { width:100%; padding:10px; background:var(--accent); color:white; border:none; border-radius:10px; font-size:14px; font-weight:500; cursor:pointer; margin-top:4px; }
+  .save-btn:hover { background:var(--accent-dark); }
+
+  /* 투표 */
+  .poll-msg { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:13px 14px; max-width:280px; }
+  .poll-msg.me-poll { background:#eeecfd; border-color:#c5c0f5; }
+  .poll-question { font-size:14px; font-weight:600; color:var(--text); margin-bottom:10px; }
+  .poll-option { margin-bottom:7px; }
+  .poll-bar-wrap { background:var(--bg); border-radius:8px; height:28px; position:relative; overflow:hidden; cursor:pointer; border:1px solid var(--border); transition:border-color 0.15s; }
+  .poll-bar-wrap:hover { border-color:var(--accent); }
+  .poll-bar-wrap.voted { cursor:default; }
+  .poll-bar { height:100%; border-radius:8px; background:#eeecfd; transition:width 0.4s ease; }
+  .poll-bar.leading { background:#c5c0f5; }
+  .poll-bar-label { position:absolute; inset:0; display:flex; align-items:center; justify-content:space-between; padding:0 10px; font-size:12px; font-weight:500; color:var(--text); pointer-events:none; }
+  .poll-pct { font-size:11px; color:var(--text-muted); font-weight:600; }
+  .poll-meta { font-size:11px; color:var(--text-muted); margin-top:8px; display:flex; align-items:center; justify-content:space-between; }
+  .poll-my-vote { font-size:11px; color:var(--accent); font-weight:500; }
+
+  /* 룰렛 */
+  .roulette-msg { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:13px 14px; max-width:260px; }
+  .roulette-msg.me-roulette { background:#eeecfd; border-color:#c5c0f5; }
+  .roulette-result { font-size:32px; text-align:center; margin:8px 0 4px; }
+  .roulette-winner { font-size:15px; font-weight:700; color:var(--accent); text-align:center; }
+  .roulette-members { display:flex; flex-wrap:wrap; gap:4px; margin-top:8px; }
+  .roulette-tag { background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:2px 8px; font-size:12px; color:var(--text-muted); }
+  .roulette-tag.winner-tag { background:#eeecfd; border-color:#c5c0f5; color:var(--accent); font-weight:600; }
+
+  /* 일정 */
+  .schedule-msg { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:13px 14px; max-width:260px; }
+  .schedule-msg.me-schedule { background:#eeecfd; border-color:#c5c0f5; }
+  .schedule-date-big { font-size:28px; font-weight:700; color:var(--accent); line-height:1; }
+  .schedule-month { font-size:12px; color:var(--text-muted); font-weight:500; margin-bottom:6px; }
+  .schedule-title { font-size:14px; font-weight:600; color:var(--text); margin:6px 0 3px; }
+  .schedule-time { font-size:12px; color:var(--text-muted); display:flex; align-items:center; gap:4px; }
+  .schedule-attend { display:flex; gap:6px; margin-top:10px; }
+  .attend-btn { flex:1; padding:6px; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:500; cursor:pointer; text-align:center; background:var(--bg); color:var(--text-muted); transition:all 0.15s; }
+  .attend-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .attend-btn.yes.active { background:#E1F5EE; border-color:#1D9E75; color:#0F6E56; }
+  .attend-btn.no.active { background:#FAECE7; border-color:#D85A30; color:#993C1D; }
+  .attend-btn.maybe.active { background:#EEEDFE; border-color:var(--accent); color:var(--accent-dark); }
+  .attend-counts { font-size:11px; color:var(--text-muted); margin-top:6px; display:flex; gap:8px; }
+
+  /* 사다리타기 */
+  .ladder-msg { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:13px 14px; max-width:300px; }
+  .ladder-msg.me-ladder { background:#eeecfd; border-color:#c5c0f5; }
+  .ladder-canvas-wrap { background:var(--bg); border-radius:10px; border:1px solid var(--border); margin:8px 0; overflow:hidden; }
+  .ladder-names { display:flex; justify-content:space-around; padding:6px 8px 0; }
+  .ladder-name { font-size:11px; font-weight:600; color:var(--text-muted); text-align:center; max-width:50px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; padding:3px 6px; border-radius:6px; transition:background 0.12s; }
+  .ladder-name:hover { background:var(--border); }
+  .ladder-name.mine { color:var(--accent); }
+  .ladder-results { display:flex; justify-content:space-around; padding:0 8px 6px; }
+  .ladder-result { font-size:11px; color:var(--text-muted); text-align:center; max-width:50px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ladder-result.revealed { font-weight:600; color:var(--text); }
+  .ladder-result.mine-result { color:var(--accent); font-weight:700; }
+  .ladder-reveal-btn { width:100%; padding:6px; background:var(--bg); border:1px solid var(--border); border-radius:8px; font-size:12px; color:var(--text-muted); cursor:pointer; text-align:center; margin-top:4px; }
+  .ladder-reveal-btn:hover { border-color:var(--accent); color:var(--accent); }
+
+  /* 프로필 사진 연혁 */
+  .avatar-history-modal { background:var(--surface); border-radius:20px; border:1px solid var(--border); width:340px; max-height:75vh; display:flex; flex-direction:column; box-shadow:0 8px 32px rgba(0,0,0,0.14); overflow:hidden; position:relative; }
+  .avatar-history-header { padding:16px 20px 12px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; flex-shrink:0; }
+  .avatar-history-header h3 { font-size:15px; font-weight:600; color:var(--text); }
+  .avatar-history-body { overflow-y:auto; padding:16px; flex:1; }
+  .avatar-history-body::-webkit-scrollbar { width:4px; }
+  .avatar-history-body::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+  .avatar-history-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .avatar-history-item { display:flex; flex-direction:column; align-items:center; gap:6px; cursor:pointer; }
+  .avatar-history-item:hover .avatar-history-img { border-color:var(--accent); transform:scale(1.05); }
+  .avatar-history-img { width:88px; height:88px; border-radius:50%; object-fit:cover; border:2px solid var(--border); transition:all 0.15s; }
+  .avatar-history-initial { width:88px; height:88px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:32px; font-weight:600; color:white; border:2px solid var(--border); }
+  .avatar-history-date { font-size:10px; color:var(--text-muted); text-align:center; }
+  .avatar-history-current { font-size:10px; color:var(--accent); font-weight:600; }
+  .avatar-history-empty { text-align:center; padding:32px 0; color:var(--text-muted); font-size:14px; }
+
+  /* 프로필 사진 확대 */
+  .avatar-zoom-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:1000; align-items:center; justify-content:center; flex-direction:column; gap:16px; }
+  .avatar-zoom-overlay.show { display:flex; }
+  .avatar-zoom-img { width:220px; height:220px; border-radius:50%; object-fit:cover; border:4px solid white; box-shadow:0 8px 40px rgba(0,0,0,0.4); }
+  .avatar-zoom-initial { width:220px; height:220px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:80px; font-weight:600; color:white; border:4px solid rgba(255,255,255,0.3); }
+  .avatar-zoom-name { font-size:18px; font-weight:600; color:white; }
+  .avatar-zoom-status { font-size:13px; color:rgba(255,255,255,0.7); }
+  .avatar-zoom-close { position:absolute; top:20px; right:24px; font-size:28px; color:white; cursor:pointer; background:none; border:none; }
+
+  /* 스티커 패널 */
+  .sticker-panel { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.4); z-index:500; align-items:flex-end; justify-content:center; padding-bottom:80px; }
+  .sticker-panel.show { display:flex; }
+  .sticker-panel-inner { background:var(--surface); border:1px solid var(--border); border-radius:20px; padding:16px; box-shadow:0 8px 30px rgba(0,0,0,0.15); width:320px; }
+  .sticker-panel-title { font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:10px; text-transform:uppercase; letter-spacing:0.05em; }
+  .sticker-grid-panel { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .sticker-item { display:flex; flex-direction:column; align-items:center; gap:4px; padding:8px 4px; border-radius:12px; cursor:pointer; border:1px solid var(--border); background:var(--bg); transition:all 0.15s; }
+  .sticker-item:hover { background:#eeecfd; border-color:var(--accent); transform:scale(1.05); }
+  .sticker-item svg { width:64px; height:64px; }
+  .sticker-item-label { font-size:10px; color:var(--text-muted); font-weight:500; }
+
+  /* 채팅창 스티커 */
+  .sticker-bubble { background:transparent !important; border:none !important; padding:0 !important; }
+  .sticker-bubble svg { width:120px; height:120px; }
+
+  /* 일정 보드 모달 */
+  .schedule-board { background:var(--surface); border-radius:20px; border:1px solid var(--border); width:360px; max-height:70vh; display:flex; flex-direction:column; box-shadow:0 8px 32px rgba(0,0,0,0.14); position:relative; overflow:hidden; }
+  .schedule-board-header { padding:16px 20px 12px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; flex-shrink:0; }
+  .schedule-board-header h3 { font-size:15px; font-weight:600; color:var(--text); }
+  .schedule-board-body { overflow-y:auto; padding:12px 16px; flex:1; }
+  .schedule-board-body::-webkit-scrollbar { width:4px; }
+  .schedule-board-body::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+  .schedule-board-empty { text-align:center; padding:32px 0; color:var(--text-muted); font-size:14px; }
+  .schedule-board-item { background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:12px 14px; margin-bottom:8px; cursor:pointer; transition:border-color 0.15s; }
+  .schedule-board-item:hover { border-color:var(--accent); }
+  .schedule-board-date { font-size:22px; font-weight:700; color:var(--accent); line-height:1; }
+  .schedule-board-month { font-size:11px; color:var(--text-muted); margin-bottom:4px; }
+  .schedule-board-name { font-size:14px; font-weight:600; color:var(--text); }
+  .schedule-board-meta { font-size:12px; color:var(--text-muted); margin-top:3px; display:flex; gap:10px; }
+  .schedule-board-attend { display:flex; gap:6px; margin-top:8px; font-size:11px; }
+  .attend-chip { padding:2px 8px; border-radius:6px; font-weight:500; }
+  .attend-chip.yes { background:#E1F5EE; color:#0F6E56; }
+  .attend-chip.no { background:#FAECE7; color:#993C1D; }
+  .attend-chip.maybe { background:#EEEDFE; color:#534AB7; }
+
+  /* 모달 공통 */
+  .mini-modal { background:var(--surface); border-radius:16px; border:1px solid var(--border); width:320px; padding:20px; box-shadow:0 8px 32px rgba(0,0,0,0.14); position:relative; }
+  .mini-modal h3 { font-size:15px; font-weight:600; color:var(--text); margin-bottom:14px; }
+  .mini-modal .close-btn { position:absolute; top:14px; right:14px; background:none; border:none; font-size:18px; cursor:pointer; color:var(--text-muted); }
+  .mini-input { width:100%; padding:8px 11px; border:1px solid var(--border); border-radius:9px; font-size:13px; color:var(--text); background:var(--bg); outline:none; font-family:inherit; margin-bottom:8px; }
+  .mini-input:focus { border-color:var(--accent); background:white; }
+  .mini-btn { width:100%; padding:9px; background:var(--accent); color:white; border:none; border-radius:9px; font-size:13px; font-weight:500; cursor:pointer; margin-top:4px; }
+  .mini-btn:hover { background:var(--accent-dark); }
+  .poll-option-row { display:flex; gap:6px; margin-bottom:6px; }
+  .poll-option-row input { flex:1; }
+  .add-option-btn { background:none; border:1px dashed var(--border); border-radius:9px; padding:7px; font-size:12px; color:var(--text-muted); cursor:pointer; width:100%; margin-bottom:8px; }
+  .add-option-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .roulette-members-input { display:flex; flex-wrap:wrap; gap:5px; padding:8px; border:1px solid var(--border); border-radius:9px; background:var(--bg); margin-bottom:8px; min-height:40px; cursor:text; }
+  .member-tag { background:#eeecfd; color:var(--accent-dark); border-radius:6px; padding:2px 8px; font-size:12px; display:flex; align-items:center; gap:4px; }
+  .member-tag button { background:none; border:none; cursor:pointer; font-size:12px; color:var(--accent); padding:0; line-height:1; }
+  .member-input-inline { border:none; outline:none; background:transparent; font-size:13px; min-width:80px; flex:1; color:var(--text); }
+
+  /* 게임 공통 */
+  .game-msg { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 14px; max-width:270px; }
+  .game-msg.me-game { background:#eeecfd; border-color:#c5c0f5; }
+  .game-header { font-size:12px; font-weight:600; color:var(--text-muted); margin-bottom:8px; }
+  .game-result { display:flex; align-items:center; gap:10px; }
+  .game-winner { margin-top:8px; font-size:13px; font-weight:600; padding:5px 10px; border-radius:8px; text-align:center; }
+  .game-winner.win { background:#E1F5EE; color:#0F6E56; }
+  .game-winner.lose { background:#FAECE7; color:#993C1D; }
+  .game-winner.draw { background:#f0f0f5; color:var(--text-muted); }
+  .game-waiting { font-size:13px; color:var(--text-muted); margin-top:6px; display:flex; align-items:center; gap:6px; }
+  .game-join-btn { padding:5px 12px; background:var(--accent); color:white; border:none; border-radius:8px; font-size:12px; font-weight:500; cursor:pointer; }
+  .game-join-btn:hover { background:var(--accent-dark); }
+  .game-vs { font-size:11px; color:var(--text-muted); }
+  .player-col { display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .player-label { font-size:11px; color:var(--text-muted); font-weight:500; }
+
+  /* 주사위 */
+  .dice-face { width:48px; height:48px; border-radius:10px; background:white; border:2px solid var(--border); display:flex; align-items:center; justify-content:center; font-size:28px; box-shadow:0 2px 8px rgba(0,0,0,0.08); }
+  .dice-num { font-size:22px; font-weight:700; color:var(--text); }
+  @keyframes diceRoll { 0%{transform:rotate(0deg) scale(1)} 25%{transform:rotate(15deg) scale(1.1)} 75%{transform:rotate(-10deg) scale(1.05)} 100%{transform:rotate(0deg) scale(1)} }
+  .dice-face.rolling { animation:diceRoll 0.4s ease; }
+
+  /* 가위바위보 */
+  .rps-choice-row { display:flex; gap:6px; margin-top:6px; }
+  .rps-btn { flex:1; padding:8px 4px; background:var(--bg); border:1px solid var(--border); border-radius:10px; font-size:22px; cursor:pointer; text-align:center; transition:all 0.15s; }
+  .rps-btn:hover { background:#eeecfd; border-color:var(--accent); transform:scale(1.05); }
+  .rps-big { font-size:36px; line-height:1; }
+  .rps-hidden { font-size:36px; line-height:1; filter:blur(6px); }
+
+  /* 카드 */
+  .card-face { width:44px; height:62px; border-radius:8px; background:white; border:1.5px solid var(--border); display:flex; flex-direction:column; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(0,0,0,0.08); font-size:11px; font-weight:600; gap:2px; }
+  .card-face.red { color:#e24b4a; }
+  .card-face.black { color:#18181b; }
+  .card-val { font-size:18px; font-weight:700; line-height:1; }
+  .card-suit { font-size:16px; line-height:1; }
+  .card-score { font-size:12px; color:var(--text-muted); font-weight:500; }
+
+
+
+  .img-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.92); z-index:999; align-items:center; justify-content:center; }
+  .img-overlay.show { display:flex; }
+  .img-overlay img { max-width:88vw; max-height:85vh; border-radius:12px; object-fit:contain; transition:opacity 0.15s; }
+  .img-overlay-close { position:absolute; top:20px; right:24px; font-size:26px; color:white; cursor:pointer; background:none; border:none; }
+  .img-overlay-arrow { position:absolute; top:50%; transform:translateY(-50%); background:rgba(255,255,255,0.15); border:none; color:white; font-size:28px; width:48px; height:48px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:background 0.15s; }
+  .img-overlay-arrow:hover { background:rgba(255,255,255,0.3); }
+  .img-overlay-arrow.prev { left:16px; }
+  .img-overlay-arrow.next { right:16px; }
+  .img-overlay-counter { position:absolute; bottom:24px; left:50%; transform:translateX(-50%); color:rgba(255,255,255,0.7); font-size:13px; background:rgba(0,0,0,0.4); padding:4px 12px; border-radius:20px; }
+  .img-overlay-arrow.hidden { display:none; }
+  .no-room { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:var(--bg); color:var(--text-muted); font-size:14px; text-align:center; }
+  .no-room .big { font-size:36px; }
+  .empty-state { flex:1; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:8px; background:var(--bg); color:var(--text-muted); font-size:14px; }
+  .messages::-webkit-scrollbar, .room-list::-webkit-scrollbar { width:4px; }
+  .messages::-webkit-scrollbar-thumb, .room-list::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+  .online-indicator { width:7px; height:7px; border-radius:50%; background:#1D9E75; flex-shrink:0; }
+
+  /* ── 모바일 최적화 ── */
+  @media (max-width: 768px) {
+    :root { --sidebar-w: 100vw; }
+
+    /* 레이아웃: 사이드바/채팅 전환 방식 */
+    .layout { position:relative; overflow:hidden; }
+    .sidebar { position:fixed; left:0; top:0; bottom:0; width:100vw; z-index:100; transform:translateX(0); transition:transform 0.25s ease; }
+    .sidebar.hidden { transform:translateX(-100%); }
+    .chat-area { position:fixed; inset:0; z-index:50; transform:translateX(100%); transition:transform 0.25s ease; }
+    .chat-area.visible { transform:translateX(0); }
+
+    /* 채팅 헤더에 뒤로가기 버튼 */
+    .back-btn { display:flex !important; }
+
+    /* 입력창 */
+    .input-bar { padding:8px 10px; padding-bottom:max(8px, env(safe-area-inset-bottom)); }
+    .msg-input { font-size:16px; } /* iOS 줌 방지 */
+    .icon-btn { width:36px; height:36px; font-size:18px; }
+    .send-btn { width:38px; height:38px; }
+
+    /* 메시지 */
+    .messages { padding:12px 12px 8px; }
+    .bubble { font-size:15px; }
+    .bubble-wrap { max-width:80%; }
+
+    /* 사이드바 */
+    .sidebar-top { padding:16px 14px 12px; padding-top:max(16px, env(safe-area-inset-top)); }
+    .room-list.channels { max-height:35vh; }
+
+    /* 모달 */
+    .auth-card { width:90vw; padding:28px 24px; }
+    .mini-modal { width:90vw; }
+    .my-profile-modal { width:90vw; }
+    .profile-card { width:88vw; }
+    .schedule-board { width:92vw; }
+    .avatar-history-modal { width:92vw; }
+
+    /* 툴 트레이 */
+    .tool-tray { left:10px; right:10px; width:auto; bottom:70px; }
+    .tool-tray-btn { width:calc(20% - 4px); }
+
+    /* 이모지/스티커 패널 */
+    .emoji-panel { left:0; right:0; width:100%; border-radius:20px 20px 0 0; bottom:0; }
+    .sticker-panel { padding-bottom:max(10px, env(safe-area-inset-bottom)); }
+    .sticker-panel-inner { width:92vw; }
+    .sticker-grid-panel { grid-template-columns:repeat(4,1fr); }
+
+    /* 반응 버튼 */
+    .react-trigger { display:none; }
+    .delete-trigger { display:none; }
+
+    /* 드래그로 메시지 액션 대신 롱프레스 힌트 */
+    .msg-row { -webkit-touch-callout:none; }
+
+    /* 온라인 패널 */
+    .online-users-panel { left:0; right:0; width:100%; border-radius:16px 16px 0 0; bottom:0; position:fixed; }
+
+    /* 날짜 구분선 폰트 */
+    .date-divider { font-size:12px; }
+
+    /* no-room */
+    .no-room { font-size:13px; }
+  }
+
+  /* 뒤로가기 버튼 (모바일 전용) */
+  .back-btn { display:none; width:32px; height:32px; border-radius:50%; background:none; border:none; cursor:pointer; align-items:center; justify-content:center; font-size:20px; color:var(--text-muted); flex-shrink:0; }
+
+  /* iOS safe area */
+  @supports (padding-bottom: env(safe-area-inset-bottom)) {
+    .input-bar { padding-bottom:calc(10px + env(safe-area-inset-bottom)); }
+    .sidebar { padding-bottom:env(safe-area-inset-bottom); }
+  }
+</style>
+</head>
+<body>
+<!-- AUTH -->
+<div id="authScreen">
+  <div class="auth-card">
+    <div>
+      <h1>💬 채팅 입장</h1>
+      <p>프로필을 설정하고 시작하세요.</p>
+    </div>
+    <div class="auth-avatar-pick">
+      <div class="auth-avatar-preview" id="authAvatarPreview" onclick="document.getElementById('authFileInput').click()">
+        <img id="authAvatarImg" />
+        <span id="authAvatarInitial">?</span>
+      </div>
+      <div class="auth-avatar-label">
+        프로필 사진<br><span onclick="document.getElementById('authFileInput').click()">클릭해서 업로드</span>
+      </div>
+    </div>
+    <input type="file" id="authFileInput" accept="image/*" style="display:none" onchange="handleAuthAvatar(event)" />
+    <div class="form-group" style="margin:0">
+      <input type="text" id="nicknameInput" placeholder="닉네임 입력" maxlength="20" />
+    </div>
+    <select id="statusSelect">
+      <option value="online">🟢 온라인</option>
+      <option value="busy">🔴 바쁨</option>
+      <option value="away">🟡 자리비움</option>
+    </select>
+    <input type="text" id="statusMsgInput" placeholder="상태 메시지 (예: 회의 중)" maxlength="40" />
+    <div id="authError" class="auth-error"></div>
+    <button onclick="enterChat()">입장하기</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <div class="layout">
+    <div class="sidebar">
+      <div class="sidebar-top">
+        <h2>💬 채팅</h2>
+        <div class="my-profile-btn" id="myProfileBtn" onclick="openMyProfile()">
+          <div class="avatar-wrap">
+            <div class="avatar sm" id="myAvatarSmall"><img id="myAvatarSmallImg" /><span id="myAvatarSmallInitial">?</span></div>
+            <div class="status-dot status-online" id="myStatusDot"></div>
+          </div>
+          <span style="font-size:12px;font-weight:500;color:var(--text);max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="myNicknameLabel">-</span>
+        </div>
+        <button class="logout-btn" onclick="logout()">나가기</button>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="section-label"># 채팅방</div>
+        <div class="new-room-row">
+          <input type="text" id="newRoomInput" placeholder="새 채팅방..." maxlength="30" />
+          <button onclick="createRoom()">만들기</button>
+        </div>
+        <div class="room-list channels" id="roomList">
+          <div style="padding:10px 8px;font-size:13px;color:var(--text-muted)">불러오는 중...</div>
+        </div>
+        <div class="divider"></div>
+        <div class="section-label">✉️ 다이렉트 메시지</div>
+        <div class="room-list dms" id="dmList">
+          <div style="padding:8px 8px;font-size:13px;color:var(--text-muted)">DM이 없어요</div>
+        </div>
+        <div class="new-dm-btn" id="newDmBtn" onclick="toggleOnlinePanel()">
+          <span style="font-size:15px">＋</span> 새 DM 시작
+        </div>
+      </div>
+
+      <div class="online-users-panel" id="onlinePanel">
+        <div class="panel-title">온라인 사용자</div>
+        <div id="onlineUserList"></div>
+      </div>
+    </div>
+
+    <div class="chat-area" id="chatArea">
+      <div class="no-room">
+        <div class="big">💬</div>
+        <div style="font-weight:600;color:var(--text)">채팅방 또는 DM을 선택하세요</div>
+        <div style="font-size:13px">왼쪽에서 채팅방을 고르거나 DM을 시작하세요.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 프로필 카드 모달 -->
+<div class="modal-overlay" id="profileModal" onclick="closeProfileModal(event)">
+  <div style="position:relative">
+    <button class="modal-close" onclick="document.getElementById('profileModal').classList.remove('show')">✕</button>
+    <div class="profile-card">
+      <div class="profile-card-banner"></div>
+      <div class="profile-card-body">
+        <div class="profile-card-avatar" id="pcAvatar" onclick="zoomAvatar()"><img id="pcAvatarImg" /><span id="pcAvatarInitial"></span></div>
+        <div class="profile-card-name" id="pcName"></div>
+        <div class="profile-card-status" id="pcStatus"></div>
+        <div class="profile-card-divider"></div>
+        <button class="profile-card-dm" id="pcDmBtn" onclick="startDMFromCard()">✉️ 다이렉트 메시지 보내기</button>
+        <button onclick="openAvatarHistory()" style="width:100%;padding:8px;background:none;border:1px solid var(--border);border-radius:10px;font-size:13px;color:var(--text-muted);cursor:pointer;margin-top:8px;transition:all 0.15s" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--text-muted)'">🕐 프로필 사진 연혁 보기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 내 프로필 편집 모달 -->
+<div class="modal-overlay" id="myProfileModal" onclick="closeMyProfileModal(event)">
+  <div class="my-profile-modal">
+    <button style="position:absolute;top:14px;right:16px;background:none;border:none;font-size:20px;cursor:pointer;color:var(--text-muted)" onclick="document.getElementById('myProfileModal').classList.remove('show')">✕</button>
+    <h3>내 프로필 편집</h3>
+    <div class="profile-edit-avatar" id="editAvatarCircle">
+      <img id="editAvatarImg" onclick="zoomMyAvatar(event)" style="cursor:zoom-in" />
+      <span id="editAvatarInitial">?</span>
+      <div class="edit-overlay" onclick="document.getElementById('editAvatarInput').click()">📷</div>
+    </div>
+    <input type="file" id="editAvatarInput" accept="image/*" style="display:none" onchange="handleEditAvatar(event)" />
+    <div class="form-group">
+      <label>닉네임</label>
+      <input type="text" id="editNickname" maxlength="20" />
+    </div>
+    <div class="form-group">
+      <label>상태</label>
+      <select id="editStatus">
+        <option value="online">🟢 온라인</option>
+        <option value="busy">🔴 바쁨</option>
+        <option value="away">🟡 자리비움</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>상태 메시지</label>
+      <input type="text" id="editStatusMsg" maxlength="40" placeholder="예: 회의 중, 집중 모드..." />
+    </div>
+    <button class="save-btn" onclick="saveMyProfile()">저장하기</button>
+  </div>
+</div>
+
+<!-- 투표 모달 -->
+<div class="modal-overlay" id="pollModal" onclick="closePollModal(event)">
+  <div class="mini-modal">
+    <button class="close-btn" onclick="document.getElementById('pollModal').classList.remove('show')">✕</button>
+    <h3>🗳️ 투표 만들기</h3>
+    <input class="mini-input" id="pollQuestion" placeholder="투표 질문을 입력하세요..." maxlength="60" />
+    <div id="pollOptions">
+      <div class="poll-option-row"><input class="mini-input" placeholder="선택지 1" style="margin:0" /></div>
+      <div class="poll-option-row"><input class="mini-input" placeholder="선택지 2" style="margin:0" /></div>
+    </div>
+    <button class="add-option-btn" onclick="addPollOption()">+ 선택지 추가</button>
+    <button class="mini-btn" onclick="submitPoll()">투표 만들기</button>
+  </div>
+</div>
+
+<!-- 룰렛 모달 -->
+<div class="modal-overlay" id="rouletteModal" onclick="closeRouletteModal(event)">
+  <div class="mini-modal">
+    <button class="close-btn" onclick="document.getElementById('rouletteModal').classList.remove('show')">✕</button>
+    <h3>🎰 당번 뽑기</h3>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">이름 입력 후 Enter로 추가</div>
+    <div class="roulette-members-input" id="memberTagsWrap" onclick="document.getElementById('memberTagInput').focus()">
+      <input class="member-input-inline" id="memberTagInput" placeholder="이름 입력..." maxlength="15" />
+    </div>
+    <button class="mini-btn" onclick="submitRoulette()">🎰 돌리기!</button>
+  </div>
+</div>
+
+<!-- 일정 모달 -->
+<div class="modal-overlay" id="scheduleModal" onclick="closeScheduleModal(event)">
+  <div class="mini-modal">
+    <button class="close-btn" onclick="document.getElementById('scheduleModal').classList.remove('show')">✕</button>
+    <h3>📅 일정 공유</h3>
+    <input class="mini-input" id="scheduleTitle" placeholder="일정 제목 (예: 팀 회의)" maxlength="40" />
+    <input class="mini-input" id="scheduleDate" type="date" />
+    <input class="mini-input" id="scheduleTime" type="time" />
+    <input class="mini-input" id="scheduleNote" placeholder="메모 (선택)" maxlength="60" />
+    <button class="mini-btn" onclick="submitSchedule()">일정 공유하기</button>
+  </div>
+</div>
+
+<!-- 사다리타기 모달 -->
+<div class="modal-overlay" id="ladderModal" onclick="closeLadderModal(event)">
+  <div class="mini-modal">
+    <button class="close-btn" onclick="document.getElementById('ladderModal').classList.remove('show')">✕</button>
+    <h3>🪜 사다리타기</h3>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">참가자 이름 (Enter로 추가, 2~6명)</div>
+    <div class="roulette-members-input" id="ladderMemberWrap" onclick="document.getElementById('ladderMemberInput').focus()">
+      <input class="member-input-inline" id="ladderMemberInput" placeholder="이름 입력..." maxlength="10" />
+    </div>
+    <div style="font-size:12px;color:var(--text-muted);margin:8px 0 4px">결과 항목 (당첨/꽝/벌칙 등)</div>
+    <div class="roulette-members-input" id="ladderResultWrap" onclick="document.getElementById('ladderResultInput').focus()">
+      <input class="member-input-inline" id="ladderResultInput" placeholder="결과 입력..." maxlength="10" />
+    </div>
+    <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px">* 참가자 수와 결과 수가 같아야 해요</div>
+    <button class="mini-btn" onclick="submitLadder()">🪜 사다리 만들기</button>
+  </div>
+</div>
+
+<!-- 프로필 사진 연혁 모달 -->
+<div class="modal-overlay" id="avatarHistoryModal" onclick="closeAvatarHistory(event)">
+  <div class="avatar-history-modal">
+    <div class="avatar-history-header">
+      <h3>🕐 프로필 사진 연혁</h3>
+      <button style="background:none;border:none;font-size:18px;cursor:pointer;color:var(--text-muted)" onclick="document.getElementById('avatarHistoryModal').classList.remove('show')">✕</button>
+    </div>
+    <div class="avatar-history-body">
+      <div class="avatar-history-grid" id="avatarHistoryGrid">
+        <div class="avatar-history-empty">불러오는 중...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 프로필 사진 확대 오버레이 -->
+<div class="avatar-zoom-overlay" id="avatarZoomOverlay" onclick="closeAvatarZoom()">
+  <button class="avatar-zoom-close">✕</button>
+  <div class="avatar-zoom-img" id="avatarZoomImg" style="display:none"></div>
+  <div class="avatar-zoom-initial" id="avatarZoomInitial" style="display:none"></div>
+  <div class="avatar-zoom-name" id="avatarZoomName"></div>
+  <div class="avatar-zoom-status" id="avatarZoomStatus"></div>
+</div>
+
+<!-- 스티커 패널 -->
+<div class="sticker-panel" id="stickerPanel" onclick="closeStickerPanel(event)">
+  <div class="sticker-panel-inner">
+    <div class="sticker-panel-title">🐱 고양이 스티커</div>
+    <div class="sticker-grid-panel" id="stickerGrid"></div>
+  </div>
+</div>
+
+<!-- 일정 보드 모달 -->
+<div class="modal-overlay" id="scheduleBoardModal" onclick="closeScheduleBoard(event)">
+  <div class="schedule-board">
+    <div class="schedule-board-header">
+      <h3>📋 공유된 일정</h3>
+      <button style="background:none;border:none;font-size:18px;cursor:pointer;color:var(--text-muted)" onclick="document.getElementById('scheduleBoardModal').classList.remove('show')">✕</button>
+    </div>
+    <div class="schedule-board-body" id="scheduleBoardBody">
+      <div class="schedule-board-empty">불러오는 중...</div>
+    </div>
+  </div>
+</div>
+
+<!-- 이미지 오버레이 -->
+<div class="img-overlay" id="imgOverlay">
+  <button class="img-overlay-close" onclick="closeImgOverlay()">✕</button>
+  <button class="img-overlay-arrow prev" id="imgPrev" onclick="navigateImg(-1)">‹</button>
+  <img id="imgOverlayImg" src="" alt="이미지" onclick="event.stopPropagation()" />
+  <button class="img-overlay-arrow next" id="imgNext" onclick="navigateImg(1)">›</button>
+  <div class="img-overlay-counter" id="imgCounter"></div>
+</div>
+
+<input type="file" id="fileInput" accept="image/*" style="display:none" onchange="handleFileSelect(event)" />
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyAURg2zNGF0z56HwFYOv2WgaAPStn8ta8A",
+  authDomain: "chatting-17854.firebaseapp.com",
+  databaseURL: "https://chatting-17854-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "chatting-17854",
+  storageBucket: "chatting-17854.firebasestorage.app",
+  messagingSenderId: "945632775751",
+  appId: "1:945632775751:web:605326cdddcc337b522b62"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+let myNickname = '';
+let myProfile = { avatar: null, status: 'online', statusMsg: '' };
+let currentRoom = null;
+let currentDM = null;
+let currentType = null;
+let typingTimer = null;
+let typingRef = null;
+let pendingImageData = null;
+let authAvatarData = null;
+let editAvatarData = null;
+let activeEmojiPicker = null;
+let presenceRef = null;
+let profileCardTarget = null;
+const msgCounts = {};
+
+const EMOJIS = ['👍','❤️','😂','😮','😢','🔥'];
+const ALL_EMOJIS = [
+  // 😀 표정/감정
+  '😀','😃','😄','😁','😆','😅','🤣','😂','🙂','🙃','😉','😊','😇','🥰','😍','🤩','😘','😗','😚','😙','🥲','😋','😛','😜','🤪','😝','🤑','🤗','🤭','🤫','🤔','🤐','🤨','😐','😑','😶','😏','😒','🙄','😬','🤥','😌','😔','😪','🤤','😴','😷','🤒','🤕','🤢','🤮','🤧','🥵','🥶','🥴','😵','💫','🤯','🤠','🥳','🥸','😎','🤓','🧐','😕','😟','🙁','☹️','😮','😯','😲','😳','🥺','😦','😧','😨','😰','😥','😢','😭','😱','😖','😣','😞','😓','😩','😫','🥱','😤','😡','😠','🤬','😈','👿','💀','☠️','💩','🤡','👹','👺','👻','👽','👾','🤖',
+  // 👋 손/몸짓
+  '👋','🤚','🖐️','✋','🖖','👌','🤌','🤏','✌️','🤞','🤟','🤘','🤙','👈','👉','👆','🖕','👇','☝️','👍','👎','✊','👊','🤛','🤜','👏','🙌','🫶','👐','🤲','🤝','🙏','✍️','💅','🤳','💪','🦾','🦿','🦵','🦶','👂','🦻','👃','🫀','🫁','🧠','🦷','🦴','👀','👁️','👅','👄',
+  // 🐶 동물
+  '🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐻‍❄️','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🙈','🙉','🙊','🐒','🐔','🐧','🐦','🐤','🦆','🦅','🦉','🦇','🐺','🐗','🐴','🦄','🐝','🪱','🐛','🦋','🐌','🐞','🐜','🪲','🦟','🦗','🪳','🕷️','🦂','🐢','🐍','🦎','🦖','🦕','🐙','🦑','🦐','🦞','🦀','🐡','🐠','🐟','🐬','🐳','🐋','🦈','🐊','🐅','🐆','🦓','🦍','🦧','🦣','🐘','🦛','🦏','🐪','🐫','🦒','🦘','🦬','🐃','🐂','🐄','🐎','🐖','🐏','🐑','🦙','🐐','🦌','🐕','🐩','🦮','🐕‍🦺','🐈','🐈‍⬛','🪶','🐓','🦃','🦤','🦚','🦜','🦢','🦩','🕊️','🐇','🦝','🦨','🦡','🦫','🦦','🦥','🐁','🐀','🐿️','🦔',
+  // 🍕 음식/음료
+  '🍏','🍎','🍐','🍊','🍋','🍌','🍉','🍇','🍓','🫐','🍈','🍒','🍑','🥭','🍍','🥥','🥝','🍅','🍆','🥑','🥦','🥬','🥒','🌶️','🫑','🧄','🧅','🥔','🍠','🫘','🥐','🥯','🍞','🥖','🥨','🧀','🥚','🍳','🧈','🥞','🧇','🥓','🥩','🍗','🍖','🌭','🍔','🍟','🍕','🫓','🥪','🥙','🧆','🌮','🌯','🫔','🥗','🥘','🫕','🍲','🍛','🍜','🍝','🍠','🍢','🍣','🍤','🍙','🍚','🍱','🥟','🦪','🍱','🍘','🍥','🥮','🍡','🧁','🍰','🎂','🍮','🍭','🍬','🍫','🍿','🍩','🍪','🌰','🥜','🍯','🧃','🥤','🧋','☕','🍵','🧉','🍺','🍻','🥂','🍷','🥃','🍸','🍹','🍾','🧊','🥄','🍴','🍽️',
+  // ⚽ 스포츠/활동
+  '⚽','🏀','🏈','⚾','🥎','🎾','🏐','🏉','🥏','🎱','🪀','🏓','🏸','🏒','🥍','🏏','🪃','🥅','⛳','🪁','🏹','🎣','🤿','🥊','🥋','🎽','🛹','🛼','🛷','⛸️','🥌','🎿','⛷️','🏂','🪂','🏋️','🤼','🤸','⛹️','🤺','🏇','🏊','🤽','🚣','🧘','🏄','🚵','🚴','🏆','🥇','🥈','🥉','🏅','🎖️','🎗️','🏵️','🎫','🎟️','🎪','🤹','🎭','🩰','🎨','🎬','🎤','🎧','🎼','🎵','🎶','🎷','🪗','🎸','🎹','🎺','🎻','🥁','🪘','🎲','♟️','🎯','🎳','🎮','🕹️',
+  // 🌍 여행/장소
+  '🚗','🚕','🚙','🚌','🚎','🏎️','🚓','🚑','🚒','🚐','🛻','🚚','🚛','🚜','🏍️','🛵','🚲','🛴','🛺','🚨','🚔','🚍','🚘','🚖','🚡','🚠','🚟','🚃','🚋','🚞','🚝','🚄','🚅','🚈','🚂','🚆','🚇','🚊','🚉','✈️','🛫','🛬','🛩️','💺','🛸','🚁','🛶','⛵','🚤','🛥️','🛳️','⛴️','🚢','⚓','🪝','⛽','🚧','🚦','🚥','🗺️','🗿','🗽','🗼','🏰','🏯','🏟️','⛲','⛺','🌁','🌃','🏙️','🌄','🌅','🌆','🌇','🌉','🎠','🎡','🎢','🛕','⛪','🕌','🕍','⛩️','🌐','🗾','🧭','🏔️','⛰️','🌋','🗻','🏕️','🏖️','🏜️','🏝️','🏞️','🏗️','🏘️','🏚️','🏠','🏡','🏢','🏣','🏤','🏥','🏦','🏨','🏩','🏪','🏫','🏬','🏭','🏛️',
+  // 💼 직장/사무
+  '💼','📁','📂','🗂️','📋','📊','📈','📉','📅','📆','📇','📌','📍','📎','🖇️','📏','📐','✂️','🗃️','🗄️','🗑️','🔒','🔓','🔏','🔐','🔑','🗝️','🔨','🪓','⛏️','🔧','🔩','🗜️','⚙️','🔗','📡','💡','🔦','🕯️','🪔','🧯','🛢️','💰','💵','💴','💶','💷','💸','💳','🪙','💹','📧','📨','📩','📤','📥','📦','📫','📪','📬','📭','📮','🗳️','✏️','✒️','🖋️','🖊️','📝','💻','🖥️','🖨️','⌨️','🖱️','🖲️','💽','💾','💿','📀','📱','☎️','📞','📟','📠','📺','📷','📸','📹','🎥','📽️','📼','🔍','🔎','🕯️','💡',
+  // 🌸 계절/날씨/자연
+  '🌸','🌺','🌻','🌹','🥀','🌷','🌱','🌿','☘️','🍀','🎋','🎍','🍃','🍂','🍁','🍄','🌾','💐','🌵','🌴','🌲','🌳','🌞','🌝','🌛','🌜','🌚','🌕','🌖','🌗','🌘','🌑','🌒','🌓','🌔','🌙','🌟','⭐','🌠','🌌','☁️','⛅','🌤️','🌥️','🌦️','🌧️','⛈️','🌩️','🌨️','❄️','☃️','⛄','🌬️','💨','🌀','🌈','☂️','☔','⚡','🌊','💧','💦','🌫️','🔥','🌡️',
+  // ❤️ 감정/기호
+  '❤️','🧡','💛','💚','💙','💜','🖤','🤍','🤎','❤️‍🔥','❤️‍🩹','💔','💕','💞','💓','💗','💖','💘','💝','💟','☮️','✝️','☯️','🕎','🔯','🪬','♈','♉','♊','♋','♌','♍','♎','♏','♐','♑','♒','♓','⛎','🔀','🔁','🔂','▶️','⏩','⏭️','⏯️','◀️','⏪','⏮️','🔼','⏫','🔽','⏬','⏸️','⏹️','⏺️','🎦','🔅','🔆','📶','📳','📴','📵','📳','🔇','🔈','🔉','🔊','📢','📣','🔔','🔕','🎵','🎶','💯','🔔','✅','❎','🆗','🆙','🆒','🆕','🆓','🔟','🔠','🔡','🔢','🔣','🔤','🅰️','🅱️','🆎','🅾️','🆑','🈴','🈵','🈹','🈲','🅱️','🈶','🈚','🈸','🈺','🈷️','✴️','🆚','🉑','💮','🉐','㊙️','㊗️','🈴'
+];
+const COLORS = ['#7C6FF7','#1D9E75','#D85A30','#185FA5','#BA7517','#993556'];
+const STATUS_MAP = { online:'🟢', busy:'🔴', away:'🟡', offline:'⚫' };
+const STATUS_DOT = { online:'status-online', busy:'status-busy', away:'status-away', offline:'status-offline' };
+
+function colorFor(name) {
+  let h = 0; for (let c of name) h = (h*31+c.charCodeAt(0))&0xffff;
+  return COLORS[h % COLORS.length];
+}
+function initials(name) { return name.slice(0,2); }
+function fmtTime(ts) {
+  const d = new Date(ts), h = d.getHours(), m = d.getMinutes();
+  return (h<12?'오전':'오후')+' '+(h%12||12)+':'+String(m).padStart(2,'0');
+}
+function fmtDate(ts) {
+  const d = new Date(ts);
+  return d.getFullYear()+'년 '+(d.getMonth()+1)+'월 '+d.getDate()+'일';
+}
+function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>'); }
+function dmKey(a,b) { return [a,b].sort().join('__'); }
+
+// ── 아바타 렌더링 헬퍼 ──
+function setAvatarEl(circleEl, imgEl, initialEl, name, avatarData) {
+  circleEl.style.background = avatarData ? 'transparent' : colorFor(name);
+  if (avatarData) {
+    imgEl.src = avatarData;
+    imgEl.style.display = 'block';
+    if (initialEl) initialEl.style.display = 'none';
+  } else {
+    imgEl.style.display = 'none';
+    if (initialEl) { initialEl.style.display = ''; initialEl.textContent = initials(name); }
+  }
+}
+
+// ── AUTH 아바타 ──
+function handleAuthAvatar(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const r = new FileReader();
+  r.onload = ev => {
+    authAvatarData = ev.target.result;
+    const prev = document.getElementById('authAvatarPreview');
+    const img = document.getElementById('authAvatarImg');
+    const init = document.getElementById('authAvatarInitial');
+    prev.style.background = 'transparent';
+    img.src = authAvatarData; img.style.display = 'block';
+    init.style.display = 'none';
+  };
+  r.readAsDataURL(file);
+}
+
+// ── 입장 ──
+function enterChat() {
+  const nickname = document.getElementById('nicknameInput').value.trim();
+  if (!nickname) { document.getElementById('authError').textContent = '닉네임을 입력해주세요.'; return; }
+  const status = document.getElementById('statusSelect').value;
+  const statusMsg = document.getElementById('statusMsgInput').value.trim();
+  myNickname = nickname;
+  myProfile = { avatar: authAvatarData || null, status, statusMsg };
+  document.getElementById('authScreen').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  document.getElementById('myNicknameLabel').textContent = nickname;
+  // 사이드바 아바타
+  const sm = document.getElementById('myAvatarSmall');
+  setAvatarEl(sm, document.getElementById('myAvatarSmallImg'), document.getElementById('myAvatarSmallInitial'), nickname, myProfile.avatar);
+  updateMyStatusDot();
+  setPresence();
+  saveProfileToDB();
+  loadRooms(); loadMyDMs(); watchOnlineUsers();
+  requestNotificationPermission();
+}
+document.getElementById('nicknameInput').addEventListener('keydown', e => { if(e.key==='Enter') enterChat(); });
+
+// ── 내 상태 dot ──
+function updateMyStatusDot() {
+  const dot = document.getElementById('myStatusDot');
+  if (!dot) return;
+  dot.className = 'status-dot ' + (STATUS_DOT[myProfile.status] || 'status-online');
+}
+
+// ── Firebase에 프로필 저장 ──
+function saveProfileToDB() {
+  const prevAvatar = myProfile._prevAvatar;
+  const newAvatar = myProfile.avatar || null;
+
+  db.ref('profiles/'+myNickname).set({
+    nickname: myNickname,
+    avatar: newAvatar,
+    status: myProfile.status,
+    statusMsg: myProfile.statusMsg,
+    updatedAt: Date.now()
+  });
+
+  // 사진이 바뀐 경우 히스토리에 저장
+  if (newAvatar && newAvatar !== prevAvatar) {
+    db.ref('avatarHistory/'+myNickname).push({
+      avatar: newAvatar,
+      changedAt: Date.now()
+    });
+    myProfile._prevAvatar = newAvatar;
+  }
+}
+
+// ── 접속 상태 ──
+function setPresence() {
+  presenceRef = db.ref('online/'+myNickname);
+  presenceRef.set(true);
+  presenceRef.onDisconnect().remove();
+}
+
+function logout() {
+  if (presenceRef) presenceRef.remove();
+  if (typingRef) typingRef.remove();
+  myNickname=''; currentRoom=null; currentDM=null; currentType=null;
+  authAvatarData=null; myProfile={avatar:null,status:'online',statusMsg:''};
+  document.getElementById('app').style.display='none';
+  document.getElementById('authScreen').style.display='flex';
+  document.getElementById('nicknameInput').value='';
+  document.getElementById('authAvatarImg').style.display='none';
+  document.getElementById('authAvatarInitial').style.display='';
+  document.getElementById('authAvatarInitial').textContent='?';
+  document.getElementById('authAvatarPreview').style.background='';
+}
+
+// ── 온라인 유저 ──
+function watchOnlineUsers() {
+  db.ref('online').on('value', snap => {
+    const data = snap.val()||{};
+    const users = Object.keys(data).filter(u=>u!==myNickname);
+    const list = document.getElementById('onlineUserList');
+    if (!list) return;
+    list.innerHTML = '';
+    if (!users.length) {
+      list.innerHTML='<div style="padding:8px 12px;font-size:13px;color:var(--text-muted)">아직 아무도 없어요</div>';
+      return;
+    }
+    users.forEach(u => {
+      db.ref('profiles/'+u).once('value', snap2 => {
+        const p = snap2.val()||{};
+        const item = document.createElement('div');
+        item.className = 'online-user-item';
+        const wrap = document.createElement('div'); wrap.className='avatar-wrap';
+        const av = document.createElement('div'); av.className='avatar sm';
+        av.style.background = p.avatar ? 'transparent' : colorFor(u);
+        const img = document.createElement('img'); img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:50%;'+(p.avatar?'':'display:none');
+        if (p.avatar) img.src=p.avatar;
+        const init = document.createElement('span'); init.textContent=initials(u); if(p.avatar) init.style.display='none';
+        av.appendChild(img); av.appendChild(init);
+        const dot = document.createElement('div'); dot.className='status-dot '+(STATUS_DOT[p.status]||'status-online');
+        wrap.appendChild(av); wrap.appendChild(dot);
+        const dot2 = document.createElement('div'); dot2.className='online-indicator';
+        const name = document.createElement('span'); name.textContent=u;
+        item.appendChild(wrap); item.appendChild(name);
+        item.onclick = () => { startDM(u); toggleOnlinePanel(false); };
+        list.appendChild(item);
+      });
+    });
+  });
+}
+
+function toggleOnlinePanel(forceClose) {
+  const panel = document.getElementById('onlinePanel');
+  if (forceClose===false||panel.classList.contains('show')) panel.classList.remove('show');
+  else panel.classList.add('show');
+}
+document.addEventListener('click', e => {
+  const panel = document.getElementById('onlinePanel');
+  const btn = document.getElementById('newDmBtn');
+  if (panel&&!panel.contains(e.target)&&btn&&!btn.contains(e.target)) panel.classList.remove('show');
+});
+
+// ── 채팅방 ──
+function loadRooms() {
+  db.ref('rooms').on('value', snap => {
+    const list = document.getElementById('roomList'); list.innerHTML='';
+    const data = snap.val();
+    if (!data) { list.innerHTML='<div style="padding:10px 8px;font-size:13px;color:var(--text-muted)">채팅방이 없어요</div>'; return; }
+    Object.entries(data).forEach(([id,room]) => {
+      const item = document.createElement('div');
+      item.className='room-item'+(currentType==='room'&&currentRoom===id?' active':'');
+      item.innerHTML='<div class="room-icon">'+(room.icon||'💬')+'</div><span class="room-name">'+escHtml(room.name)+'</span>';
+      item.onclick=()=>selectRoom(id,room.name,item);
+      list.appendChild(item);
+    });
+  });
+}
+function createRoom() {
+  const input=document.getElementById('newRoomInput'), name=input.value.trim(); if(!name) return;
+  const icons=['💬','📌','🔔','⚡','🛠️','📋','🚄','🏢'];
+  db.ref('rooms').push({name,icon:icons[Math.floor(Math.random()*icons.length)],createdAt:Date.now()});
+  input.value='';
+}
+document.getElementById('newRoomInput').addEventListener('keydown',e=>{if(e.key==='Enter')createRoom();});
+function selectRoom(id,name,el) {
+  document.querySelectorAll('.room-item').forEach(r=>r.classList.remove('active'));
+  el.classList.add('active');
+  if(typingRef) typingRef.remove();
+  currentRoom=id; currentDM=null; currentType='room';
+  renderChatArea('room',name,null);
+  showChat();
+}
+
+// ── DM ──
+function startDM(targetUser) {
+  if(targetUser===myNickname) return;
+  currentDM=targetUser; currentRoom=null; currentType='dm';
+  document.querySelectorAll('.room-item,.dm-item').forEach(r=>r.classList.remove('active'));
+  document.querySelectorAll('.dm-item').forEach(r=>{ if(r.dataset.user===targetUser) r.classList.add('active'); });
+  if(typingRef) typingRef.remove();
+  renderChatArea('dm',targetUser,targetUser);
+  saveDMRecord(targetUser);
+  showChat();
+}
+function saveDMRecord(targetUser) {
+  db.ref('dmList/'+myNickname+'/'+targetUser).set(true);
+  db.ref('dmList/'+targetUser+'/'+myNickname).set(true);
+}
+function loadMyDMs() {
+  db.ref('dmList/'+myNickname).on('value', snap => {
+    const list=document.getElementById('dmList'); list.innerHTML='';
+    const data=snap.val();
+    if (!data) { list.innerHTML='<div style="padding:8px 8px;font-size:13px;color:var(--text-muted)">DM이 없어요</div>'; return; }
+    Object.keys(data).forEach(user => {
+      db.ref('profiles/'+user).once('value', snap2 => {
+        const p=snap2.val()||{};
+        const item=document.createElement('div');
+        item.className='room-item dm-item'+(currentType==='dm'&&currentDM===user?' active':'');
+        item.dataset.user=user;
+        const wrap=document.createElement('div'); wrap.className='avatar-wrap';
+        const av=document.createElement('div'); av.className='avatar sm';
+        av.style.background=p.avatar?'transparent':colorFor(user);
+        const img=document.createElement('img'); img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:50%;'+(p.avatar?'':'display:none');
+        if(p.avatar) img.src=p.avatar;
+        const init=document.createElement('span'); init.textContent=initials(user); if(p.avatar) init.style.display='none';
+        av.appendChild(img); av.appendChild(init);
+        const dot=document.createElement('div'); dot.className='status-dot '+(STATUS_DOT[p.status]||'status-offline');
+        wrap.appendChild(av); wrap.appendChild(dot);
+        const name=document.createElement('span'); name.className='room-name'; name.textContent=user;
+        item.appendChild(wrap); item.appendChild(name);
+        item.onclick=()=>startDM(user);
+        list.appendChild(item);
+      });
+    });
+  });
+}
+
+// ── 채팅 영역 ──
+function renderChatArea(type, title, dmTarget) {
+  const area=document.getElementById('chatArea');
+  const isDM=type==='dm';
+  let headerLeft='';
+  if(isDM) {
+    const p=cachedProfiles[title]||{};
+    const bg=p.avatar?'transparent':colorFor(title);
+    headerLeft='<div class="avatar-wrap" style="cursor:pointer" onclick="openProfileCard(\''+title+'\')"><div class="avatar md" style="background:'+bg+'">'+(p.avatar?'<img src="'+p.avatar+'" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />':'')+'<span>'+(p.avatar?'':initials(title))+'</span></div></div>';
+  } else {
+    headerLeft='<div style="font-size:18px">💬</div>';
+  }
+  area.innerHTML=
+    '<div class="chat-header">'+
+    '<button class="back-btn" onclick="goBack()" aria-label="뒤로가기">←</button>'+
+    headerLeft+
+    '<div class="chat-header-info"><h3>'+escHtml(title)+(isDM?'<span class="dm-badge">DM</span>':'')+'</h3>'+
+    '<p>'+(isDM?'1:1 다이렉트 메시지':'채팅방 · <span id="onlineCount"></span>')+'</p></div>'+
+    '<button onclick="toggleSearch()" style="margin-left:auto;background:none;border:none;cursor:pointer;font-size:18px;color:var(--text-muted);padding:4px 6px;border-radius:8px" title="검색">🔍</button>'+
+    (isDM ? '<button class="delete-room-btn" onclick="deleteDM()">🗑️ 대화 삭제</button>' : '<button class="delete-room-btn" onclick="deleteRoom()">🗑️ 방 삭제</button>')+
+    '</div>'+
+    '<div class="search-bar" id="searchBar">'+
+    '<input class="search-input" id="searchInput" placeholder="메시지 검색..." oninput="searchMessages()" />'+
+    '<span class="search-count" id="searchCount"></span>'+
+    '<div class="search-nav"><button onclick="navigateSearch(-1)">↑</button><button onclick="navigateSearch(1)">↓</button></div>'+
+    '<button class="search-close" onclick="toggleSearch()">✕</button>'+
+    '</div>'+
+    '<div class="messages" id="messages"><div class="empty-state"><div>'+(isDM?'✉️':'💬')+'</div><div>첫 메시지를 보내보세요!</div></div></div>'+
+    '<div class="typing-bar" id="typingBar"></div>'+
+    '<div class="img-preview-bar" id="imgPreviewBar"><img id="imgPreviewThumb" src="" /><span id="imgPreviewName" style="font-size:13px;color:var(--text-muted);flex:1"></span><button class="remove-img" onclick="cancelImage()">✕</button></div>'+
+    '<div class="input-bar">'+
+    '<div class="emoji-panel" id="emojiPanel"><div class="emoji-tabs" id="emojiTabs"></div><div class="emoji-panel-grid" id="emojiGrid"></div></div>'+
+    '<button class="icon-btn" onclick="toggleEmojiPanel(event)" title="이모티콘">😊</button>'+
+    '<button class="icon-btn plus-btn" onclick="toggleToolTray(event)" title="더보기">＋</button>'+
+    '<div class="tool-tray" id="toolTray">'+
+      '<button class="tool-tray-btn" onclick="toggleToolTray();rollDice();" title="주사위 대결"><span>🎲</span><span class="tool-label">주사위</span></button>'+
+      '<button class="tool-tray-btn" onclick="toggleToolTray();playRPS();" title="가위바위보"><span>✂️</span><span class="tool-label">가위바위보</span></button>'+
+      '<button class="tool-tray-btn" onclick="toggleToolTray();drawCard();" title="카드 뽑기"><span>🃏</span><span class="tool-label">카드뽑기</span></button>'+
+      '<button class="tool-tray-btn" onclick="toggleToolTray();openPollModal();" title="투표"><span>🗳️</span><span class="tool-label">투표</span></button>'+
+      '<button class="tool-tray-btn" onclick="toggleToolTray();openRouletteModal();" title="룰렛"><span>🎰</span><span class="tool-label">룰렛</span></button>'+
+      '<button class="tool-tray-btn" onclick="toggleToolTray();openScheduleModal();" title="일정공유"><span>📅</span><span class="tool-label">일정공유</span></button>'+
+      '<button class="tool-tray-btn" onclick="toggleToolTray();openLadderModal();" title="사다리타기"><span>🪜</span><span class="tool-label">사다리</span></button>'+
+      '<button class="tool-tray-btn" onclick="toggleToolTray();openStickerPanel();" title="스티커"><span>🐱</span><span class="tool-label">스티커</span></button>'+
+      '<button class="tool-tray-btn" onclick="toggleToolTray();openScheduleBoard();" title="일정보기"><span>📋</span><span class="tool-label">일정보기</span></button>'+
+      '<button class="tool-tray-btn" onclick="toggleToolTray();document.getElementById(\'fileInput\').click();" title="이미지"><span>🖼️</span><span class="tool-label">이미지</span></button>'+
+    '</div>'+
+    '<textarea class="msg-input" id="msgInput" placeholder="메시지 입력... (Enter 전송)" rows="1"></textarea>'+
+    '<button class="send-btn" onclick="sendMsg()"><svg viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg></button></div>';
+
+  const input=document.getElementById('msgInput');
+  input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMsg();}});
+  input.addEventListener('input',()=>{input.style.height='auto';input.style.height=Math.min(input.scrollHeight,120)+'px';handleTyping();});
+
+  if(isDM){
+    const key=dmKey(myNickname,dmTarget);
+    listenMessages('dms/'+key,key,true);
+    listenTyping('dm-typing/'+key);
+  } else {
+    listenMessages('messages/'+currentRoom,currentRoom,false);
+    listenTyping('typing/'+currentRoom);
+    trackOnline(currentRoom);
+  }
+}
+
+// ── 프로필 캐시 ──
+const cachedProfiles = {};
+function getProfile(nickname, cb) {
+  if(cachedProfiles[nickname]) { cb(cachedProfiles[nickname]); return; }
+  db.ref('profiles/'+nickname).on('value', snap=>{
+    cachedProfiles[nickname]=snap.val()||{nickname};
+    cb(cachedProfiles[nickname]);
+  });
+}
+
+// ── 메시지 렌더링 ──
+function listenMessages(path, id, isDM) {
+  db.ref(path).on('value', snap=>{
+    const container=document.getElementById('messages');
+    if(!container) return;
+    const data=snap.val();
+    if(!data){container.innerHTML='<div class="empty-state"><div>💬</div><div>첫 메시지를 보내보세요!</div></div>';return;}
+
+    // 상대방 메시지 읽음 표시 - 내가 읽었다고 기록
+    Object.entries(data).forEach(([msgId, msg])=>{
+      if(msg.sender !== myNickname) {
+        db.ref(path+'/'+msgId+'/readBy/'+myNickname).set(true);
+      }
+    });
+    const entries=Object.entries(data);
+    const prevCount=msgCounts[id]||0, newCount=entries.length;
+    if(prevCount>0&&newCount>prevCount){
+      const [,lastMsg]=entries[entries.length-1];
+      if(lastMsg.sender!==myNickname){
+        showNotification(lastMsg.sender,lastMsg.type==='image'?'📷 이미지':(lastMsg.text||''),isDM);
+      }
+    }
+    msgCounts[id]=newCount;
+    container.innerHTML='';
+    let lastDate=null,lastSender=null,lastGroup=null;
+    entries.forEach(([msgId,msg])=>{
+      const d=fmtDate(msg.ts);
+      if(d!==lastDate){
+        const div=document.createElement('div');div.className='date-divider';div.innerHTML='<span>'+d+'</span>';
+        container.appendChild(div);lastDate=d;lastSender=null;lastGroup=null;
+      }
+      const isMe=msg.sender===myNickname;
+      if(msg.sender!==lastSender){
+        lastGroup=document.createElement('div');lastGroup.className='msg-group';
+        if(!isMe){
+          getProfile(msg.sender,p=>{
+            const meta=document.createElement('div');meta.className='msg-meta';
+            const wrap=document.createElement('div');wrap.className='avatar-wrap';wrap.style.cursor='pointer';
+            wrap.onclick=()=>openProfileCard(msg.sender);
+            const av=document.createElement('div');av.className='avatar sm';
+            av.style.background=p.avatar?'transparent':colorFor(msg.sender);
+            const img=document.createElement('img');img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:50%;'+(p.avatar?'':'display:none');
+            if(p.avatar) img.src=p.avatar;
+            const init=document.createElement('span');init.textContent=initials(msg.sender);if(p.avatar)init.style.display='none';
+            av.appendChild(img);av.appendChild(init);
+            const dot=document.createElement('div');dot.className='status-dot '+(STATUS_DOT[p.status]||'status-offline');
+            wrap.appendChild(av);wrap.appendChild(dot);
+            const sn=document.createElement('span');sn.className='sender-name';sn.textContent=msg.sender;
+            sn.onclick=()=>openProfileCard(msg.sender);
+            meta.appendChild(wrap);meta.appendChild(sn);
+            lastGroup.insertBefore(meta,lastGroup.firstChild);
+          });
+        }
+        container.appendChild(lastGroup);lastSender=msg.sender;
+      }
+      const row=document.createElement('div');row.className='msg-row'+(isMe?' me':'');
+      const bwrap=document.createElement('div');bwrap.className='bubble-wrap';
+      const bubble=document.createElement('div');bubble.className='bubble';
+      if(msg.type==='dice'){
+        const diceEl=renderDiceMsg(msg,msgId,path,isMe);
+        bubble.style.cssText='padding:0;background:transparent;border:none;';
+        bubble.appendChild(diceEl);
+      } else if(msg.type==='rps'){
+        const rpsEl=renderRPSMsg(msg,msgId,path,isMe);
+        bubble.style.cssText='padding:0;background:transparent;border:none;';
+        bubble.appendChild(rpsEl);
+      } else if(msg.type==='card'){
+        const cardEl=renderCardMsg(msg,msgId,path,isMe);
+        bubble.style.cssText='padding:0;background:transparent;border:none;';
+        bubble.appendChild(cardEl);
+      } else if(msg.type==='poll'){
+        const pollEl=renderPollMsg(msg,msgId,path,isMe);
+        bubble.style.cssText='padding:0;background:transparent;border:none;';
+        bubble.appendChild(pollEl);
+      } else if(msg.type==='roulette'){
+        const rouEl=renderRouletteMsg(msg,isMe);
+        bubble.style.cssText='padding:0;background:transparent;border:none;';
+        bubble.appendChild(rouEl);
+      } else if(msg.type==='schedule'){
+        const schEl=renderScheduleMsg(msg,msgId,path,isMe);
+        bubble.style.cssText='padding:0;background:transparent;border:none;';
+        bubble.appendChild(schEl);
+      } else if(msg.type==='sticker'){
+        const stickerEl=renderStickerMsg(msg,isMe);
+        bubble.style.cssText='padding:0;background:transparent;border:none;';
+        bubble.appendChild(stickerEl);
+      } else if(msg.type==='ladder'){
+        const ladEl=renderLadderMsg(msg,msgId,path,isMe);
+        bubble.style.cssText='padding:0;background:transparent;border:none;';
+        bubble.appendChild(ladEl);
+      } else if(msg.type==='image'){const img=document.createElement('img');img.src=msg.imageUrl;img.className='chat-img';img.onclick=()=>openImgOverlay(msg.imageUrl);bubble.appendChild(img);}
+      else bubble.innerHTML=escHtml(msg.text||'');
+      bwrap.appendChild(bubble);
+      const reactDiv=document.createElement('div');reactDiv.className='reactions';
+      if(msg.reactions) renderReactions(reactDiv,msg.reactions,msgId,path);
+      bwrap.appendChild(reactDiv);
+      const reactBtn=document.createElement('button');reactBtn.className='react-trigger';reactBtn.textContent='😊';
+      reactBtn.onclick=e=>{e.stopPropagation();toggleReactionPicker(reactBtn,msgId,path);};
+      row.appendChild(reactBtn);
+
+      // 내 메시지만 삭제 버튼
+      if(isMe && (msg.type==='text'||msg.type==='image')) {
+        const delBtn=document.createElement('button');delBtn.className='delete-trigger';delBtn.textContent='🗑️';delBtn.title='메시지 삭제';
+        delBtn.onclick=e=>{e.stopPropagation();deleteMessage(msgId,path);};
+        row.appendChild(delBtn);
+      }
+      const t=document.createElement('span');t.className='msg-time';
+      // 읽음확인 치트키 활성화 시 내 메시지에 읽음 표시
+      if(isMe && readReceiptActive) {
+        const readBy = msg.readBy ? Object.keys(msg.readBy).filter(u=>u!==myNickname) : [];
+        const readMark = readBy.length > 0
+          ? '<span style="color:#1D9E75;font-size:10px"> ✓읽음</span>'
+          : '<span style="color:var(--text-light);font-size:10px"> ✓</span>';
+        t.innerHTML = fmtTime(msg.ts) + readMark;
+      } else {
+        t.textContent = fmtTime(msg.ts);
+      }
+      row.appendChild(bwrap);row.appendChild(t);lastGroup.appendChild(row);
+    });
+    container.scrollTop=container.scrollHeight;
+  });
+}
+
+// ── 전송 ──
+function sendMsg(){
+  if(pendingImageData){sendImage();return;}
+  const input=document.getElementById('msgInput');
+  const text=input.value.trim();if(!text) return;
+
+  // 치트키 감지 - 전송 안 하고 조용히 활성화
+  if(text === '럭키') {
+    cheatActive = true;
+    input.value=''; input.style.height='auto';
+    if(typingRef) typingRef.remove();
+    return;
+  }
+  // 읽음확인 치트키
+  if(text === '읽음확인') {
+    readReceiptActive = !readReceiptActive;
+    input.value=''; input.style.height='auto';
+    if(typingRef) typingRef.remove();
+    // 현재 채팅 새로고침해서 읽음표시 반영
+    if(currentType==='dm') renderChatArea('dm', currentDM, currentDM);
+    else if(currentType==='room') renderChatArea('room', document.querySelector('.room-item.active .room-name')?.textContent||'', null);
+    return;
+  }
+
+  const path=currentType==='dm'?'dms/'+dmKey(myNickname,currentDM):'messages/'+currentRoom;
+  if(!path) return;
+  db.ref(path).push({sender:myNickname,text,ts:Date.now(),type:'text'});
+  if(currentType==='dm') saveDMRecord(currentDM);
+  input.value='';input.style.height='auto';
+  if(typingRef) typingRef.remove();
+}
+function sendImage(){
+  if(!pendingImageData) return;
+  const path=currentType==='dm'?'dms/'+dmKey(myNickname,currentDM):'messages/'+currentRoom;
+  db.ref(path).push({sender:myNickname,imageUrl:pendingImageData.dataUrl,ts:Date.now(),type:'image'});
+  if(currentType==='dm') saveDMRecord(currentDM);
+  cancelImage();
+}
+function handleFileSelect(e){
+  const file=e.target.files[0];if(!file) return;
+  const r=new FileReader();
+  r.onload=ev=>{
+    pendingImageData={dataUrl:ev.target.result,name:file.name};
+    const bar=document.getElementById('imgPreviewBar');
+    if(bar){document.getElementById('imgPreviewThumb').src=ev.target.result;document.getElementById('imgPreviewName').textContent=file.name;bar.style.display='flex';}
+  };
+  r.readAsDataURL(file);e.target.value='';
+}
+function cancelImage(){pendingImageData=null;const bar=document.getElementById('imgPreviewBar');if(bar)bar.style.display='none';}
+
+// ── 이모지 반응 ──
+function renderReactions(container,reactions,msgId,path){
+  container.innerHTML='';
+  const counts={},myR={};
+  Object.entries(reactions).forEach(([uid,emoji])=>{counts[emoji]=(counts[emoji]||0)+1;if(uid===myNickname)myR[emoji]=true;});
+  Object.entries(counts).forEach(([emoji,count])=>{
+    const btn=document.createElement('button');btn.className='reaction-btn'+(myR[emoji]?' mine':'');
+    btn.innerHTML=emoji+'<span>'+count+'</span>';btn.onclick=()=>toggleReaction(msgId,path,emoji);
+    container.appendChild(btn);
+  });
+}
+function toggleReactionPicker(anchor,msgId,path){
+  if(activeEmojiPicker){activeEmojiPicker.remove();activeEmojiPicker=null;return;}
+  const picker=document.createElement('div');picker.className='emoji-picker-pop';
+  EMOJIS.forEach(emoji=>{const btn=document.createElement('button');btn.textContent=emoji;btn.onclick=e=>{e.stopPropagation();toggleReaction(msgId,path,emoji);picker.remove();activeEmojiPicker=null;};picker.appendChild(btn);});
+  anchor.parentElement.appendChild(picker);activeEmojiPicker=picker;
+  setTimeout(()=>document.addEventListener('click',()=>{picker.remove();activeEmojiPicker=null;},{once:true}),10);
+}
+function toggleReaction(msgId,path,emoji){
+  const ref=db.ref(path+'/'+msgId+'/reactions/'+myNickname);
+  ref.once('value').then(snap=>{snap.val()===emoji?ref.remove():ref.set(emoji);});
+}
+
+function toggleToolTray(e) {
+  if(e) e.stopPropagation();
+  const tray = document.getElementById('toolTray');
+  const btn = document.querySelector('.plus-btn');
+  if(!tray) return;
+  const isOpen = tray.classList.contains('show');
+  tray.classList.toggle('show');
+  if(btn) btn.classList.toggle('open', !isOpen);
+  const ep = document.getElementById('emojiPanel');
+  if(ep) ep.classList.remove('show');
+}
+
+document.addEventListener('click', e => {
+  const tray = document.getElementById('toolTray');
+  const btn = document.querySelector('.plus-btn');
+  if(tray && !tray.contains(e.target) && btn && !btn.contains(e.target)) {
+    tray.classList.remove('show');
+    if(btn) btn.classList.remove('open');
+  }
+});
+
+// ── 이모티콘 패널 ──
+const EMOJI_CATEGORIES = [
+  { icon:'😀', label:'표정', range:[0, 102] },
+  { icon:'👋', label:'손/몸짓', range:[102, 156] },
+  { icon:'🐶', label:'동물', range:[156, 262] },
+  { icon:'🍕', label:'음식', range:[262, 368] },
+  { icon:'⚽', label:'스포츠', range:[368, 436] },
+  { icon:'✈️', label:'여행', range:[436, 544] },
+  { icon:'💼', label:'직장', range:[544, 630] },
+  { icon:'🌸', label:'자연', range:[630, 700] },
+  { icon:'❤️', label:'기호', range:[700, 999] },
+];
+
+let currentEmojiCat = 0;
+
+function toggleEmojiPanel(e){
+  e.stopPropagation();
+  const panel=document.getElementById('emojiPanel');if(!panel) return;
+  if(panel.classList.contains('show')){panel.classList.remove('show');return;}
+  buildEmojiPanel();
+  panel.classList.add('show');
+}
+
+function buildEmojiPanel() {
+  const tabs=document.getElementById('emojiTabs');
+  const grid=document.getElementById('emojiGrid');
+  if(!tabs||!grid) return;
+  if(!tabs.hasChildNodes()){
+    EMOJI_CATEGORIES.forEach((cat,i)=>{
+      const btn=document.createElement('button');
+      btn.className='emoji-tab'+(i===currentEmojiCat?' active':'');
+      btn.textContent=cat.icon; btn.title=cat.label;
+      btn.onclick=(e)=>{e.stopPropagation();currentEmojiCat=i;setEmojiCategory(i);};
+      tabs.appendChild(btn);
+    });
+  }
+  setEmojiCategory(currentEmojiCat);
+}
+
+function setEmojiCategory(idx){
+  const grid=document.getElementById('emojiGrid');
+  const tabs=document.querySelectorAll('.emoji-tab');
+  tabs.forEach((t,i)=>t.classList.toggle('active',i===idx));
+  grid.innerHTML='';
+  const cat=EMOJI_CATEGORIES[idx];
+  const slice=ALL_EMOJIS.slice(cat.range[0], cat.range[1]);
+  slice.forEach(emoji=>{
+    const btn=document.createElement('button');
+    btn.textContent=emoji;
+    btn.onclick=()=>insertEmoji(emoji);
+    grid.appendChild(btn);
+  });
+  grid.scrollTop=0;
+}
+function insertEmoji(emoji){
+  const input=document.getElementById('msgInput');if(!input) return;
+  const s=input.selectionStart,end=input.selectionEnd;
+  input.value=input.value.slice(0,s)+emoji+input.value.slice(end);
+  input.selectionStart=input.selectionEnd=s+emoji.length;input.focus();
+  const panel=document.getElementById('emojiPanel');if(panel)panel.classList.remove('show');
+}
+document.addEventListener('click',e=>{const panel=document.getElementById('emojiPanel');if(panel&&!panel.contains(e.target))panel.classList.remove('show');});
+
+// ── 입력 중 ──
+function handleTyping(){
+  if(!currentRoom&&!currentDM) return;
+  const tpath=currentType==='dm'?'dm-typing/'+dmKey(myNickname,currentDM)+'/'+myNickname:'typing/'+currentRoom+'/'+myNickname;
+  typingRef=db.ref(tpath);typingRef.set(true);typingRef.onDisconnect().remove();
+  clearTimeout(typingTimer);typingTimer=setTimeout(()=>{if(typingRef)typingRef.remove();},3000);
+}
+function listenTyping(path){
+  db.ref(path).on('value',snap=>{
+    const bar=document.getElementById('typingBar');if(!bar) return;
+    const data=snap.val();if(!data){bar.innerHTML='';return;}
+    const others=Object.keys(data).filter(n=>n!==myNickname);
+    if(!others.length){bar.innerHTML='';return;}
+    bar.innerHTML='<div class="dots"><span></span><span></span><span></span></div>'+others.join(', ')+' 입력 중...';
+  });
+}
+function trackOnline(roomId){
+  const presRef=db.ref('presence/'+roomId+'/'+myNickname);presRef.set(true);presRef.onDisconnect().remove();
+  db.ref('presence/'+roomId).on('value',snap=>{
+    const el=document.getElementById('onlineCount');if(!el) return;
+    const n=snap.val()?Object.keys(snap.val()).length:0;el.textContent=n>0?n+'명 온라인':'';
+  });
+}
+
+// ── 프로필 카드 ──
+function openProfileCard(nickname) {
+  if(nickname===myNickname){openMyProfile();return;}
+  profileCardTarget=nickname;
+  getProfile(nickname,p=>{
+    const bg=p.avatar?'transparent':colorFor(nickname);
+    const pcAv=document.getElementById('pcAvatar');
+    pcAv.style.background=bg;
+    const pcImg=document.getElementById('pcAvatarImg');
+    if(p.avatar){pcImg.src=p.avatar;pcImg.style.display='block';document.getElementById('pcAvatarInitial').style.display='none';}
+    else{pcImg.style.display='none';document.getElementById('pcAvatarInitial').style.display='';document.getElementById('pcAvatarInitial').textContent=initials(nickname);}
+    document.getElementById('pcName').textContent=nickname;
+    const statusLabel={online:'온라인',busy:'바쁨',away:'자리비움',offline:'오프라인'};
+    const s=p.status||'offline';
+    document.getElementById('pcStatus').innerHTML=STATUS_MAP[s]+' <span style="color:var(--text)">'+(statusLabel[s]||s)+'</span>'+(p.statusMsg?'&nbsp;·&nbsp;'+escHtml(p.statusMsg):'');
+    const dmBtn=document.getElementById('pcDmBtn');
+    dmBtn.style.display=nickname===myNickname?'none':'block';
+    document.getElementById('profileModal').classList.add('show');
+  });
+}
+function closeProfileModal(e){if(e.target===document.getElementById('profileModal'))document.getElementById('profileModal').classList.remove('show');}
+function startDMFromCard(){document.getElementById('profileModal').classList.remove('show');if(profileCardTarget)startDM(profileCardTarget);}
+
+// ── 내 프로필 편집 ──
+function openMyProfile(){
+  document.getElementById('editNickname').value=myNickname;
+  document.getElementById('editStatus').value=myProfile.status||'online';
+  document.getElementById('editStatusMsg').value=myProfile.statusMsg||'';
+  const circle=document.getElementById('editAvatarCircle');
+  circle.style.background=myProfile.avatar?'transparent':colorFor(myNickname);
+  const img=document.getElementById('editAvatarImg');
+  if(myProfile.avatar){img.src=myProfile.avatar;img.style.display='block';document.getElementById('editAvatarInitial').style.display='none';}
+  else{img.style.display='none';document.getElementById('editAvatarInitial').style.display='';document.getElementById('editAvatarInitial').textContent=initials(myNickname);}
+  editAvatarData=myProfile.avatar;
+  document.getElementById('myProfileModal').classList.add('show');
+}
+function closeMyProfileModal(e){if(e.target===document.getElementById('myProfileModal'))document.getElementById('myProfileModal').classList.remove('show');}
+function handleEditAvatar(e){
+  const file=e.target.files[0];if(!file) return;
+  const r=new FileReader();
+  r.onload=ev=>{
+    editAvatarData=ev.target.result;
+    const circle=document.getElementById('editAvatarCircle');circle.style.background='transparent';
+    const img=document.getElementById('editAvatarImg');img.src=editAvatarData;img.style.display='block';
+    document.getElementById('editAvatarInitial').style.display='none';
+  };
+  r.readAsDataURL(file);e.target.value='';
+}
+function saveMyProfile(){
+  const newNick=document.getElementById('editNickname').value.trim();
+  if(!newNick) return;
+  myNickname=newNick;
+  myProfile.avatar=editAvatarData||null;
+  myProfile.status=document.getElementById('editStatus').value;
+  myProfile.statusMsg=document.getElementById('editStatusMsg').value.trim();
+  document.getElementById('myNicknameLabel').textContent=myNickname;
+  const sm=document.getElementById('myAvatarSmall');
+  setAvatarEl(sm,document.getElementById('myAvatarSmallImg'),document.getElementById('myAvatarSmallInitial'),myNickname,myProfile.avatar);
+  updateMyStatusDot();
+  saveProfileToDB();
+  document.getElementById('myProfileModal').classList.remove('show');
+}
+
+// ── 알림 ──
+function requestNotificationPermission(){if('Notification'in window&&Notification.permission==='default')Notification.requestPermission();}
+function showNotification(sender,text,isDM){
+  if(!('Notification'in window)||Notification.permission!=='granted'||document.visibilityState==='visible') return;
+  const n=new Notification((isDM?'✉️ '+sender+' (DM)':'💬 '+sender),{body:text.length>60?text.slice(0,60)+'...':text});
+  n.onclick=()=>{window.focus();n.close();};setTimeout(()=>n.close(),5000);
+}
+
+// ── 주사위 게임 ──
+let cheatActive = false;  // 럭키 치트키 활성화 여부
+let readReceiptActive = false; // 읽음확인 치트키
+
+const DICE_FACES = ['','⚀','⚁','⚂','⚃','⚄','⚅'];
+
+function rollDice() {
+  if (!currentRoom && !currentDM) return;
+  const n = cheatActive ? 6 : Math.floor(Math.random() * 6) + 1;
+  cheatActive = false;  // 한 번 쓰면 초기화
+  const path = currentType==='dm' ? 'dms/'+dmKey(myNickname,currentDM) : 'messages/'+currentRoom;
+  db.ref(path).push({
+    sender: myNickname, type: 'dice', diceValue: n,
+    ts: Date.now(), rolls: { [myNickname]: n }
+  });
+  if (currentType==='dm') saveDMRecord(currentDM);
+}
+
+function renderDiceMsg(msg, msgId, path, isMe) {
+  const wrap = document.createElement('div');
+  wrap.className = 'dice-msg' + (isMe ? ' me-dice' : '');
+  wrap.id = 'dice-'+msgId;
+
+  const myRoll = msg.rolls && msg.rolls[myNickname];
+  const rolls = msg.rolls || {};
+  const rollEntries = Object.entries(rolls);
+  const isDM = path.startsWith('dms/');
+
+  // 헤더
+  const header = document.createElement('div');
+  header.className = 'dice-header';
+  header.textContent = '🎲 주사위 대결';
+  wrap.appendChild(header);
+
+  // 결과 영역
+  const resultDiv = document.createElement('div');
+  resultDiv.className = 'dice-result';
+
+  rollEntries.forEach(([user, val]) => {
+    const col = document.createElement('div');
+    col.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:4px;';
+    const face = document.createElement('div');
+    face.className = 'dice-face';
+    face.textContent = DICE_FACES[val];
+    const name = document.createElement('div');
+    name.style.cssText = 'font-size:11px;color:var(--text-muted);font-weight:500;';
+    name.textContent = user === myNickname ? '나' : user;
+    const num = document.createElement('div');
+    num.className = 'dice-num';
+    num.textContent = val;
+    col.appendChild(face); col.appendChild(num); col.appendChild(name);
+    resultDiv.appendChild(col);
+
+    if (rollEntries.length === 1 && rollEntries[0][0] !== myNickname) {
+      // 상대방만 굴린 상태 - 내 자리 빈칸
+    }
+  });
+
+  // vs 표시
+  if (rollEntries.length === 2) {
+    const vs = document.createElement('div');
+    vs.className = 'dice-vs';
+    vs.textContent = 'VS';
+    resultDiv.insertBefore(vs, resultDiv.children[1]);
+  }
+  wrap.appendChild(resultDiv);
+
+  // 상태 메시지
+  const statusDiv = document.createElement('div');
+  if (rollEntries.length < 2) {
+    if (!myRoll) {
+      // 상대가 굴렸고 나는 아직
+      const waiting = document.createElement('div');
+      waiting.className = 'dice-waiting';
+      const btn = document.createElement('button');
+      btn.className = 'dice-roll-btn';
+      btn.textContent = '🎲 나도 굴리기!';
+      btn.onclick = () => joinDice(msgId, path);
+      waiting.appendChild(btn);
+      wrap.appendChild(waiting);
+    } else {
+      // 내가 굴렸고 상대 대기 중
+      statusDiv.className = 'dice-waiting';
+      statusDiv.innerHTML = '<div class="dots"><span></span><span></span><span></span></div> 상대방 대기 중...';
+      wrap.appendChild(statusDiv);
+    }
+  } else {
+    // 양쪽 다 굴림 - 승패 결정
+    const [user1, val1] = rollEntries[0];
+    const [user2, val2] = rollEntries[1];
+    const winDiv = document.createElement('div');
+    winDiv.className = 'dice-winner';
+    if (val1 === val2) {
+      winDiv.className += ' draw'; winDiv.textContent = '🤝 무승부!';
+    } else {
+      const winner = val1 > val2 ? user1 : user2;
+      if (winner === myNickname) { winDiv.className += ' win'; winDiv.textContent = '🏆 내가 이겼다!'; }
+      else { winDiv.className += ' lose'; winDiv.textContent = '😢 '+winner+'님 승리!'; }
+    }
+    wrap.appendChild(winDiv);
+  }
+  return wrap;
+}
+
+function joinDice(msgId, path) {
+  const n = cheatActive ? 6 : Math.floor(Math.random() * 6) + 1;
+  cheatActive = false;
+  db.ref(path+'/'+msgId+'/rolls/'+myNickname).set(n);
+  db.ref(path+'/'+msgId+'/diceValue').set(n);
+}
+
+// ── 가위바위보 ──
+const RPS_EMOJI = { rock:'✊', scissors:'✌️', paper:'🖐️' };
+const RPS_LABEL = { rock:'✊ 바위', scissors:'✌️ 가위', paper:'🖐️ 보' };
+
+function playRPS() {
+  if (!currentRoom && !currentDM) return;
+  const path = currentType==='dm' ? 'dms/'+dmKey(myNickname,currentDM) : 'messages/'+currentRoom;
+  const isCheat = cheatActive;
+  cheatActive = false;
+  db.ref(path).push({ sender:myNickname, type:'rps', ts:Date.now(), choices:{}, cheatUser: isCheat?myNickname:null });
+  if (currentType==='dm') saveDMRecord(currentDM);
+}
+
+function chooseRPS(msgId, path, cheatUser, opponentChoices) {
+  let pick;
+  if (cheatUser === myNickname) {
+    const oEntries = Object.entries(opponentChoices||{}).filter(([u])=>u!==myNickname);
+    if (oEntries.length) {
+      const oChoice = oEntries[0][1];
+      pick = oChoice==='scissors'?'rock': oChoice==='rock'?'paper':'scissors';
+    } else pick = 'rock';
+  } else if (cheatActive) {
+    cheatActive = false; pick = 'rock';
+  } else {
+    pick = null; // will be set by button click
+  }
+  return pick;
+}
+
+function getRPSWinner(c1, c2) {
+  if (c1===c2) return 'draw';
+  if ((c1==='rock'&&c2==='scissors')||(c1==='scissors'&&c2==='paper')||(c1==='paper'&&c2==='rock')) return 'p1';
+  return 'p2';
+}
+
+function renderRPSMsg(msg, msgId, path, isMe) {
+  const wrap = document.createElement('div');
+  wrap.className = 'game-msg'+(isMe?' me-game':'');
+  const header = document.createElement('div'); header.className='game-header'; header.textContent='✂️ 가위바위보';
+  wrap.appendChild(header);
+  const choices = msg.choices||{};
+  const myChoice = choices[myNickname];
+  const entries = Object.entries(choices);
+
+  // 치트: 내가 먼저 냈고 상대가 방금 선택했으면 → 이기는 패로 자동 교체
+  if (msg.cheatUser === myNickname && myChoice && entries.length === 2) {
+    const oEntry = entries.find(([u])=>u!==myNickname);
+    if (oEntry) {
+      const oChoice = oEntry[1];
+      const winPick = oChoice==='scissors'?'rock': oChoice==='rock'?'paper':'scissors';
+      if (myChoice !== winPick) {
+        // 살짝 딜레이 후 교체 (자연스럽게)
+        setTimeout(()=>{ db.ref(path+'/'+msgId+'/choices/'+myNickname).set(winPick); }, 100);
+      }
+    }
+  }
+
+  if (entries.length >= 2) {
+    const [u1,c1]=entries[0],[u2,c2]=entries[1];
+    const res = document.createElement('div'); res.className='game-result';
+    entries.forEach(([user,choice],i)=>{
+      const col=document.createElement('div');col.className='player-col';
+      const em=document.createElement('div');em.className='rps-big';em.textContent=RPS_EMOJI[choice];
+      const lbl=document.createElement('div');lbl.className='player-label';lbl.textContent=user===myNickname?'나':user;
+      col.appendChild(em);col.appendChild(lbl);res.appendChild(col);
+      if(i===0){const vs=document.createElement('div');vs.className='game-vs';vs.textContent='VS';res.appendChild(vs);}
+    });
+    wrap.appendChild(res);
+    const winner=getRPSWinner(c1,c2);
+    const winDiv=document.createElement('div');winDiv.className='game-winner';
+    if(winner==='draw'){winDiv.className+=' draw';winDiv.textContent='🤝 무승부!';}
+    else{const wu=winner==='p1'?u1:u2;if(wu===myNickname){winDiv.className+=' win';winDiv.textContent='🏆 내가 이겼다!';}else{winDiv.className+=' lose';winDiv.textContent='😢 '+wu+'님 승리!';}}
+    wrap.appendChild(winDiv);
+  } else if (!myChoice) {
+    const row=document.createElement('div');row.className='rps-choice-row';
+    ['scissors','rock','paper'].forEach(c=>{
+      const btn=document.createElement('button');btn.className='rps-btn';btn.textContent=RPS_EMOJI[c];
+      btn.onclick=()=>{
+        let pick=c;
+        if(msg.cheatUser===myNickname){
+          const oEntries=Object.entries(choices).filter(([u])=>u!==myNickname);
+          if(oEntries.length){const oC=oEntries[0][1];pick=oC==='scissors'?'rock':oC==='rock'?'paper':'scissors';}
+        }
+        db.ref(path+'/'+msgId+'/choices/'+myNickname).set(pick);
+      };
+      row.appendChild(btn);
+    });
+    wrap.appendChild(row);
+    if(entries.length===1){const w=document.createElement('div');w.className='game-waiting';w.innerHTML='<div class="dots"><span></span><span></span><span></span></div> 상대방 선택 대기 중...';wrap.appendChild(w);}
+  } else {
+    const chosen=document.createElement('div');chosen.style.cssText='font-size:13px;color:var(--text-muted);margin-top:4px;';chosen.textContent='내 선택: '+RPS_LABEL[myChoice];wrap.appendChild(chosen);
+    const w=document.createElement('div');w.className='game-waiting';w.innerHTML='<div class="dots"><span></span><span></span><span></span></div> 상대방 선택 대기 중...';wrap.appendChild(w);
+  }
+  return wrap;
+}
+
+// ── 카드 뽑기 ──
+const SUITS=['♠','♥','♦','♣'];
+const VALS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const CARD_SCORE={'A':14,'2':2,'3':3,'4':4,'5':5,'6':6,'7':7,'8':8,'9':9,'10':10,'J':11,'Q':12,'K':13};
+
+function drawCard() {
+  if (!currentRoom && !currentDM) return;
+  const path = currentType==='dm'?'dms/'+dmKey(myNickname,currentDM):'messages/'+currentRoom;
+  let card;
+  if (cheatActive) { card={suit:'♠',val:'A',score:14}; cheatActive=false; }
+  else { const s=SUITS[Math.floor(Math.random()*4)],v=VALS[Math.floor(Math.random()*13)]; card={suit:s,val:v,score:CARD_SCORE[v]}; }
+  db.ref(path).push({sender:myNickname,type:'card',ts:Date.now(),cards:{[myNickname]:card}});
+  if(currentType==='dm') saveDMRecord(currentDM);
+}
+
+function joinCard(msgId, path) {
+  let card;
+  if (cheatActive) { card={suit:'♠',val:'A',score:14}; cheatActive=false; }
+  else { const s=SUITS[Math.floor(Math.random()*4)],v=VALS[Math.floor(Math.random()*13)]; card={suit:s,val:v,score:CARD_SCORE[v]}; }
+  db.ref(path+'/'+msgId+'/cards/'+myNickname).set(card);
+}
+
+function renderCardFace(card, hidden) {
+  const el=document.createElement('div');
+  const isRed=card.suit==='♥'||card.suit==='♦';
+  el.className='card-face'+(isRed?' red':' black');
+  if(hidden){el.style.cssText='background:#7C6FF7;border-color:#534AB7;color:white;font-size:24px;justify-content:center;';el.textContent='🂠';return el;}
+  const val=document.createElement('div');val.className='card-val';val.textContent=card.val;
+  const suit=document.createElement('div');suit.className='card-suit';suit.textContent=card.suit;
+  el.appendChild(val);el.appendChild(suit);
+  return el;
+}
+
+function renderCardMsg(msg, msgId, path, isMe) {
+  const wrap=document.createElement('div');wrap.className='game-msg'+(isMe?' me-game':'');
+  const header=document.createElement('div');header.className='game-header';header.textContent='🃏 카드 뽑기';wrap.appendChild(header);
+  const cards=msg.cards||{};
+  const myCard=cards[myNickname];
+  const entries=Object.entries(cards);
+  const res=document.createElement('div');res.className='game-result';
+  entries.forEach(([user,card],i)=>{
+    const col=document.createElement('div');col.className='player-col';
+    const showCard=entries.length>=2||user===myNickname;
+    col.appendChild(renderCardFace(card,!showCard));
+    if(showCard){const sc=document.createElement('div');sc.className='card-score';sc.textContent=card.val+card.suit;col.appendChild(sc);}
+    const lbl=document.createElement('div');lbl.className='player-label';lbl.textContent=user===myNickname?'나':user;
+    col.appendChild(lbl);res.appendChild(col);
+    if(i===0){const vs=document.createElement('div');vs.className='game-vs';vs.textContent='VS';res.appendChild(vs);}
+  });
+  wrap.appendChild(res);
+  if(entries.length<2){
+    if(!myCard){const btn=document.createElement('button');btn.className='game-join-btn';btn.textContent='🃏 나도 뽑기!';btn.onclick=()=>joinCard(msgId,path);const w=document.createElement('div');w.className='game-waiting';w.appendChild(btn);wrap.appendChild(w);}
+    else{const w=document.createElement('div');w.className='game-waiting';w.innerHTML='<div class="dots"><span></span><span></span><span></span></div> 상대방 대기 중...';wrap.appendChild(w);}
+  } else {
+    const [u1,c1]=entries[0],[u2,c2]=entries[1];
+    const winDiv=document.createElement('div');winDiv.className='game-winner';
+    if(c1.score===c2.score){winDiv.className+=' draw';winDiv.textContent='🤝 무승부!';}
+    else{const wu=c1.score>c2.score?u1:u2;if(wu===myNickname){winDiv.className+=' win';winDiv.textContent='🏆 내가 이겼다!';}else{winDiv.className+=' lose';winDiv.textContent='😢 '+wu+'님 승리!';}}
+    wrap.appendChild(winDiv);
+  }
+  return wrap;
+}
+
+
+
+
+// ── 투표 ──
+function openPollModal() {
+  if (!currentRoom && !currentDM) return;
+  document.getElementById('pollQuestion').value = '';
+  const opts = document.getElementById('pollOptions');
+  opts.innerHTML = '<div class="poll-option-row"><input class="mini-input" placeholder="선택지 1" style="margin:0" /></div><div class="poll-option-row"><input class="mini-input" placeholder="선택지 2" style="margin:0" /></div>';
+  document.getElementById('pollModal').classList.add('show');
+}
+function closePollModal(e) { if(e.target===document.getElementById('pollModal')) document.getElementById('pollModal').classList.remove('show'); }
+function addPollOption() {
+  const opts = document.getElementById('pollOptions');
+  const n = opts.children.length + 1;
+  if (n > 6) return;
+  const row = document.createElement('div'); row.className = 'poll-option-row';
+  const inp = document.createElement('input'); inp.className='mini-input'; inp.placeholder='선택지 '+n; inp.style.margin='0';
+  row.appendChild(inp); opts.appendChild(row);
+}
+function submitPoll() {
+  const q = document.getElementById('pollQuestion').value.trim();
+  if (!q) return;
+  const optEls = document.querySelectorAll('#pollOptions input');
+  const options = Array.from(optEls).map(i=>i.value.trim()).filter(Boolean);
+  if (options.length < 2) return;
+  const path = currentType==='dm'?'dms/'+dmKey(myNickname,currentDM):'messages/'+currentRoom;
+  db.ref(path).push({ sender:myNickname, type:'poll', question:q, options, votes:{}, ts:Date.now() });
+  if(currentType==='dm') saveDMRecord(currentDM);
+  document.getElementById('pollModal').classList.remove('show');
+}
+
+function renderPollMsg(msg, msgId, path, isMe) {
+  const wrap = document.createElement('div');
+  wrap.className = 'poll-msg'+(isMe?' me-poll':'');
+  const header = document.createElement('div'); header.className='game-header'; header.textContent='🗳️ 투표';
+  wrap.appendChild(header);
+  const q = document.createElement('div'); q.className='poll-question'; q.textContent=msg.question;
+  wrap.appendChild(q);
+  const votes = msg.votes||{};
+  const myVote = votes[myNickname];
+  const totalVotes = Object.keys(votes).length;
+  const counts = {};
+  (msg.options||[]).forEach(o=>counts[o]=0);
+  Object.values(votes).forEach(v=>{ if(counts[v]!==undefined) counts[v]++; });
+  const maxCount = Math.max(...Object.values(counts), 1);
+  (msg.options||[]).forEach(opt => {
+    const cnt = counts[opt]||0;
+    const pct = totalVotes>0 ? Math.round(cnt/totalVotes*100) : 0;
+    const isLeading = cnt===maxCount && cnt>0;
+    const optDiv = document.createElement('div'); optDiv.className='poll-option';
+    const barWrap = document.createElement('div');
+    barWrap.className='poll-bar-wrap'+(myVote?' voted':'');
+    const bar = document.createElement('div');
+    bar.className='poll-bar'+(isLeading?' leading':'');
+    bar.style.width=(myVote?pct:0)+'%';
+    const lbl = document.createElement('div'); lbl.className='poll-bar-label';
+    const optTxt = document.createElement('span'); optTxt.textContent=opt+(myVote===opt?' ✓':'');
+    const pctTxt = document.createElement('span'); pctTxt.className='poll-pct'; pctTxt.textContent=myVote?pct+'%':'';
+    lbl.appendChild(optTxt); lbl.appendChild(pctTxt);
+    barWrap.appendChild(bar); barWrap.appendChild(lbl);
+    if (!myVote) barWrap.onclick = () => castVote(msgId, path, opt);
+    optDiv.appendChild(barWrap);
+    wrap.appendChild(optDiv);
+    // animate bar
+    if (myVote) setTimeout(()=>{ bar.style.width=pct+'%'; }, 50);
+  });
+  const meta = document.createElement('div'); meta.className='poll-meta';
+  const total = document.createElement('span'); total.textContent='총 '+totalVotes+'명 참여';
+  meta.appendChild(total);
+  if (myVote) { const mv=document.createElement('span'); mv.className='poll-my-vote'; mv.textContent='✓ '+myVote+' 선택'; meta.appendChild(mv); }
+  wrap.appendChild(meta);
+  return wrap;
+}
+
+function castVote(msgId, path, option) {
+  db.ref(path+'/'+msgId+'/votes/'+myNickname).set(option);
+}
+
+// ── 룰렛 ──
+let rouletteMembers = [];
+
+function openRouletteModal() {
+  if (!currentRoom && !currentDM) return;
+  rouletteMembers = [];
+  document.getElementById('memberTagsWrap').innerHTML = '<input class="member-input-inline" id="memberTagInput" placeholder="이름 입력..." maxlength="15" />';
+  document.getElementById('memberTagInput').addEventListener('keydown', memberTagKeydown);
+  document.getElementById('rouletteModal').classList.add('show');
+}
+function closeRouletteModal(e) { if(e.target===document.getElementById('rouletteModal')) document.getElementById('rouletteModal').classList.remove('show'); }
+
+function memberTagKeydown(e) {
+  if (e.key==='Enter'||e.key===',') {
+    e.preventDefault();
+    const val = e.target.value.trim();
+    if (val && !rouletteMembers.includes(val)) {
+      rouletteMembers.push(val);
+      renderMemberTags();
+    }
+    e.target.value='';
+  }
+}
+
+function renderMemberTags() {
+  const wrap = document.getElementById('memberTagsWrap');
+  wrap.innerHTML='';
+  rouletteMembers.forEach((m,i) => {
+    const tag=document.createElement('div');tag.className='member-tag';
+    tag.innerHTML=m+'<button onclick="removeMember('+i+')">×</button>';
+    wrap.appendChild(tag);
+  });
+  const inp=document.createElement('input');inp.className='member-input-inline';inp.id='memberTagInput';inp.placeholder='이름 입력...';inp.maxLength=15;
+  inp.addEventListener('keydown',memberTagKeydown);
+  wrap.appendChild(inp);
+}
+
+function removeMember(idx) { rouletteMembers.splice(idx,1); renderMemberTags(); }
+
+function spinRoulette() { openRouletteModal(); }
+
+function submitRoulette() {
+  // 마지막 입력값도 추가
+  const inp = document.getElementById('memberTagInput');
+  if (inp&&inp.value.trim()) { rouletteMembers.push(inp.value.trim()); inp.value=''; }
+  if (rouletteMembers.length < 2) { alert('2명 이상 입력해주세요!'); return; }
+  let winner;
+  if (cheatActive) {
+    // 치트: 내 닉네임이 목록에 있으면 나, 없으면 첫 번째
+    winner = rouletteMembers.includes(myNickname) ? myNickname : rouletteMembers[0];
+    cheatActive = false;
+  } else {
+    winner = rouletteMembers[Math.floor(Math.random()*rouletteMembers.length)];
+  }
+  const path = currentType==='dm'?'dms/'+dmKey(myNickname,currentDM):'messages/'+currentRoom;
+  db.ref(path).push({ sender:myNickname, type:'roulette', members:rouletteMembers, winner, ts:Date.now() });
+  if(currentType==='dm') saveDMRecord(currentDM);
+  document.getElementById('rouletteModal').classList.remove('show');
+}
+
+function renderRouletteMsg(msg, isMe) {
+  const wrap = document.createElement('div');
+  wrap.className = 'roulette-msg'+(isMe?' me-roulette':'');
+  const header = document.createElement('div');header.className='game-header';header.textContent='🎰 당번 뽑기';wrap.appendChild(header);
+  const emoji = document.createElement('div');emoji.className='roulette-result';emoji.textContent='🎉';wrap.appendChild(emoji);
+  const winner = document.createElement('div');winner.className='roulette-winner';winner.textContent=msg.winner+' 당첨!';wrap.appendChild(winner);
+  const tags = document.createElement('div');tags.className='roulette-members';
+  (msg.members||[]).forEach(m=>{
+    const t=document.createElement('div');t.className='roulette-tag'+(m===msg.winner?' winner-tag':'');t.textContent=m;tags.appendChild(t);
+  });
+  wrap.appendChild(tags);
+  return wrap;
+}
+
+// ── 일정 ──
+function openScheduleModal() {
+  if (!currentRoom && !currentDM) return;
+  document.getElementById('scheduleTitle').value='';
+  document.getElementById('scheduleNote').value='';
+  const today=new Date();
+  document.getElementById('scheduleDate').value=today.toISOString().split('T')[0];
+  document.getElementById('scheduleTime').value='09:00';
+  document.getElementById('scheduleModal').classList.add('show');
+}
+function closeScheduleModal(e) { if(e.target===document.getElementById('scheduleModal')) document.getElementById('scheduleModal').classList.remove('show'); }
+function submitSchedule() {
+  const title=document.getElementById('scheduleTitle').value.trim();
+  if (!title) return;
+  const date=document.getElementById('scheduleDate').value;
+  const time=document.getElementById('scheduleTime').value;
+  const note=document.getElementById('scheduleNote').value.trim();
+  const path=currentType==='dm'?'dms/'+dmKey(myNickname,currentDM):'messages/'+currentRoom;
+  db.ref(path).push({sender:myNickname,type:'schedule',title,date,time,note,attendance:{},ts:Date.now()});
+  if(currentType==='dm') saveDMRecord(currentDM);
+  document.getElementById('scheduleModal').classList.remove('show');
+}
+
+function renderScheduleMsg(msg, msgId, path, isMe) {
+  const wrap=document.createElement('div');wrap.className='schedule-msg'+(isMe?' me-schedule':'');
+  const header=document.createElement('div');header.className='game-header';header.textContent='📅 일정 공유';wrap.appendChild(header);
+  const d=new Date(msg.date+'T'+msg.time);
+  const months=['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
+  const days=['일','월','화','수','목','금','토'];
+  const monthEl=document.createElement('div');monthEl.className='schedule-month';
+  monthEl.textContent=d.getFullYear()+'년 '+months[d.getMonth()]+' '+days[d.getDay()]+'요일';
+  wrap.appendChild(monthEl);
+  const dateEl=document.createElement('div');dateEl.className='schedule-date-big';dateEl.textContent=d.getDate();wrap.appendChild(dateEl);
+  const titleEl=document.createElement('div');titleEl.className='schedule-title';titleEl.textContent=msg.title;wrap.appendChild(titleEl);
+  const timeEl=document.createElement('div');timeEl.className='schedule-time';
+  timeEl.innerHTML='⏰ '+msg.time+(msg.note?' · '+escHtml(msg.note):'');wrap.appendChild(timeEl);
+
+  // 참석 여부
+  const attendance=msg.attendance||{};
+  const myAtt=attendance[myNickname];
+  const attRow=document.createElement('div');attRow.className='schedule-attend';
+  [['yes','✅ 참석'],['maybe','🤔 미정'],['no','❌ 불참']].forEach(([val,label])=>{
+    const btn=document.createElement('button');
+    btn.className='attend-btn '+val+(myAtt===val?' active':'');
+    btn.textContent=label;
+    btn.onclick=()=>{ db.ref(path+'/'+msgId+'/attendance/'+myNickname).set(val); };
+    attRow.appendChild(btn);
+  });
+  wrap.appendChild(attRow);
+
+  // 참석 현황
+  const yesCount=Object.values(attendance).filter(v=>v==='yes').length;
+  const maybeCount=Object.values(attendance).filter(v=>v==='maybe').length;
+  const noCount=Object.values(attendance).filter(v=>v==='no').length;
+  if(Object.keys(attendance).length>0){
+    const counts=document.createElement('div');counts.className='attend-counts';
+    counts.innerHTML='✅ '+yesCount+' &nbsp; 🤔 '+maybeCount+' &nbsp; ❌ '+noCount;
+    wrap.appendChild(counts);
+  }
+  return wrap;
+}
+
+// ── 사다리타기 ──
+let ladderMembers = [];
+let ladderResults = [];
+
+function openLadderModal() {
+  if (!currentRoom && !currentDM) return;
+  ladderMembers = []; ladderResults = [];
+  renderLadderTags('ladderMemberWrap', 'ladderMemberInput', ladderMembers);
+  renderLadderTags('ladderResultWrap', 'ladderResultInput', ladderResults);
+  document.getElementById('ladderModal').classList.add('show');
+}
+function closeLadderModal(e) { if(e.target===document.getElementById('ladderModal')) document.getElementById('ladderModal').classList.remove('show'); }
+
+function renderLadderTags(wrapId, inputId, arr) {
+  const wrap = document.getElementById(wrapId); if(!wrap) return;
+  wrap.innerHTML='';
+  arr.forEach((m,i)=>{
+    const tag=document.createElement('div');tag.className='member-tag';
+    tag.innerHTML=m+'<button onclick="removeLadderItem(\''+wrapId+'\',\''+inputId+'\','+i+')">×</button>';
+    wrap.appendChild(tag);
+  });
+  const inp=document.createElement('input');inp.className='member-input-inline';inp.id=inputId;inp.placeholder='입력...';inp.maxLength=10;
+  inp.addEventListener('keydown', e=>{
+    if(e.key==='Enter'||e.key===','){
+      e.preventDefault();
+      const val=e.target.value.trim();
+      if(val && arr.length<6){ arr.push(val); renderLadderTags(wrapId,inputId,arr); }
+      else e.target.value='';
+    }
+  });
+  wrap.appendChild(inp); inp.focus();
+}
+
+function removeLadderItem(wrapId, inputId, idx) {
+  if(wrapId==='ladderMemberWrap') ladderMembers.splice(idx,1);
+  else ladderResults.splice(idx,1);
+  renderLadderTags(wrapId, inputId, wrapId==='ladderMemberWrap'?ladderMembers:ladderResults);
+}
+
+function submitLadder() {
+  const mInp=document.getElementById('ladderMemberInput');
+  const rInp=document.getElementById('ladderResultInput');
+  if(mInp&&mInp.value.trim()){ladderMembers.push(mInp.value.trim());}
+  if(rInp&&rInp.value.trim()){ladderResults.push(rInp.value.trim());}
+  if(ladderMembers.length<2){alert('참가자를 2명 이상 입력해주세요!');return;}
+  if(ladderMembers.length!==ladderResults.length){alert('참가자 수('+ladderMembers.length+'명)와 결과 수('+ladderResults.length+'개)가 같아야 해요!');return;}
+
+  const n=ladderMembers.length;
+  // 사다리 생성: 각 층마다 랜덤 가로선
+  const rows=6;
+  const lines=[]; // lines[row][col] = true면 col→col+1 연결
+  for(let r=0;r<rows;r++){
+    lines[r]=[];
+    for(let c=0;c<n-1;c++) lines[r][c]=false;
+    // 랜덤 가로선 (인접하지 않게)
+    for(let c=0;c<n-1;c++){
+      if(!lines[r][c] && (c===0||!lines[r][c-1])){
+        lines[r][c]=Math.random()>0.5;
+      }
+    }
+  }
+
+  // 치트: 내 닉네임이 참가자에 있으면 내가 원하는 결과 받도록 경로 조작
+  let assignments = computeLadder(ladderMembers, n, rows, lines);
+  if(cheatActive){
+    const myIdx=ladderMembers.indexOf(myNickname);
+    if(myIdx>=0){
+      // 결과 중 첫 번째(당첨/좋은 것)를 내가 받도록
+      const desiredResult=ladderResults[0];
+      const currentWinner=Object.entries(assignments).find(([k,v])=>v===desiredResult)?.[0];
+      if(currentWinner && currentWinner!==myNickname){
+        // swap assignments
+        const myResult=assignments[myNickname];
+        assignments[myNickname]=desiredResult;
+        assignments[currentWinner]=myResult;
+      }
+    }
+    cheatActive=false;
+  }
+
+  const path=currentType==='dm'?'dms/'+dmKey(myNickname,currentDM):'messages/'+currentRoom;
+  db.ref(path).push({
+    sender:myNickname, type:'ladder',
+    members:[...ladderMembers], results:[...ladderResults],
+    lines, assignments, rows, ts:Date.now()
+  });
+  if(currentType==='dm') saveDMRecord(currentDM);
+  document.getElementById('ladderModal').classList.remove('show');
+}
+
+function computeLadder(members, n, rows, lines) {
+  const pos=[...Array(n).keys()];
+  const paths=pos.map(i=>i);
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<n-1;c++){
+      if(lines[r][c]){
+        // swap paths[c] and paths[c+1]
+        const tmp=paths[c]; paths[c]=paths[c+1]; paths[c+1]=tmp;
+      }
+    }
+  }
+  const result={};
+  members.forEach((m,i)=>{ result[m]=ladderResults[paths[i]]; });
+  return result;
+}
+
+function renderLadderMsg(msg, msgId, path, isMe) {
+  const wrap=document.createElement('div');
+  wrap.className='ladder-msg'+(isMe?' me-ladder':'');
+  const header=document.createElement('div');header.className='game-header';header.textContent='🪜 사다리타기';wrap.appendChild(header);
+
+  const n=msg.members.length;
+  const rows=msg.rows||6;
+  const W=280, H=160;
+  const colW=W/n;
+
+  // Canvas 그리기
+  const canvasWrap=document.createElement('div');canvasWrap.className='ladder-canvas-wrap';
+  const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;canvas.style.cssText='width:100%;display:block;';
+  const ctx=canvas.getContext('2d');
+  ctx.strokeStyle='#c5c0f5';ctx.lineWidth=2;ctx.lineCap='round';
+
+  // 세로선
+  for(let c=0;c<n;c++){
+    const x=colW*c+colW/2;
+    ctx.beginPath();ctx.moveTo(x,10);ctx.lineTo(x,H-10);ctx.stroke();
+  }
+  // 가로선
+  const rowH=(H-20)/rows;
+  for(let r=0;r<rows;r++){
+    const y=10+rowH*(r+0.5);
+    for(let c=0;c<n-1;c++){
+      if(msg.lines[r][c]){
+        const x1=colW*c+colW/2, x2=colW*(c+1)+colW/2;
+        ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x2,y);ctx.stroke();
+      }
+    }
+  }
+  canvasWrap.appendChild(canvas);
+
+  // 이름 행
+  const nameRow=document.createElement('div');nameRow.className='ladder-names';
+  msg.members.forEach(m=>{
+    const el=document.createElement('div');
+    el.className='ladder-name'+(m===myNickname?' mine':'');
+    el.textContent=m;wrap.appendChild;
+    nameRow.appendChild(el);
+  });
+
+  // 결과 행 (처음엔 숨김, 클릭시 공개)
+  const resultRow=document.createElement('div');resultRow.className='ladder-results';
+  const revealed={};
+  msg.members.forEach(m=>{
+    const el=document.createElement('div');
+    el.className='ladder-result'+(m===myNickname?' mine-result':'');
+    el.textContent='?';el.dataset.member=m;
+    resultRow.appendChild(el);
+  });
+
+  // 공개 버튼
+  const revealBtn=document.createElement('button');
+  revealBtn.className='ladder-reveal-btn';
+  revealBtn.textContent='🔍 결과 확인하기';
+  revealBtn.onclick=()=>{
+    revealBtn.style.display='none';
+    resultRow.querySelectorAll('.ladder-result').forEach(el=>{
+      const m=el.dataset.member;
+      el.textContent=msg.assignments[m]||'?';
+      el.classList.add('revealed');
+    });
+    // 내 결과 강조
+    const myEl=resultRow.querySelector('.mine-result');
+    if(myEl) myEl.scrollIntoView({behavior:'smooth',block:'nearest'});
+  };
+
+  wrap.appendChild(nameRow);
+  wrap.appendChild(canvasWrap);
+  wrap.appendChild(resultRow);
+  wrap.appendChild(revealBtn);
+  return wrap;
+}
+
+// ── 삭제 ──
+function deleteMessage(msgId, path) {
+  if (!confirm('이 메시지를 삭제할까요? 모든 사람에게 삭제됩니다.')) return;
+  db.ref(path+'/'+msgId).remove();
+}
+
+function deleteRoom() {
+  if (!currentRoom) return;
+  if (!confirm('채팅방을 삭제하면 모든 메시지가 영구 삭제됩니다. 정말 삭제할까요?')) return;
+  db.ref('rooms/'+currentRoom).remove();
+  db.ref('messages/'+currentRoom).remove();
+  db.ref('typing/'+currentRoom).remove();
+  db.ref('presence/'+currentRoom).remove();
+  currentRoom = null; currentType = null;
+  document.querySelectorAll('.room-item').forEach(r=>r.classList.remove('active'));
+  document.getElementById('chatArea').innerHTML =
+    '<div class="no-room"><div class="big">💬</div><div style="font-weight:600;color:var(--text)">채팅방이 삭제됐어요</div><div style="font-size:13px">새 채팅방을 만들어보세요.</div></div>';
+}
+
+function deleteDM() {
+  if (!currentDM) return;
+  if (!confirm('대화 내용이 모두 삭제됩니다. 정말 삭제할까요?')) return;
+  const key = dmKey(myNickname, currentDM);
+  db.ref('dms/'+key).remove();
+  db.ref('dmList/'+myNickname+'/'+currentDM).remove();
+  db.ref('dm-typing/'+key).remove();
+  currentDM = null; currentType = null;
+  document.querySelectorAll('.dm-item').forEach(r=>r.classList.remove('active'));
+  document.getElementById('chatArea').innerHTML =
+    '<div class="no-room"><div class="big">✉️</div><div style="font-weight:600;color:var(--text)">대화가 삭제됐어요</div><div style="font-size:13px">새 DM을 시작해보세요.</div></div>';
+}
+
+// ── 프로필 사진 확대 ──
+function zoomAvatar() {
+  const name = document.getElementById('pcName').textContent;
+  const img = document.getElementById('pcAvatarImg');
+  const init = document.getElementById('pcAvatarInitial');
+  const av = document.getElementById('pcAvatar');
+
+  const zoomImg = document.getElementById('avatarZoomImg');
+  const zoomInit = document.getElementById('avatarZoomInitial');
+  const zoomName = document.getElementById('avatarZoomName');
+  const zoomStatus = document.getElementById('avatarZoomStatus');
+
+  zoomName.textContent = name;
+
+  getProfile(name, p => {
+    const statusLabel = { online:'🟢 온라인', busy:'🔴 바쁨', away:'🟡 자리비움', offline:'⚫ 오프라인' };
+    zoomStatus.textContent = (statusLabel[p.status]||'') + (p.statusMsg ? ' · ' + p.statusMsg : '');
+
+    if (p.avatar) {
+      zoomImg.style.backgroundImage = `url(${p.avatar})`;
+      zoomImg.style.cssText = `width:220px;height:220px;border-radius:50%;object-fit:cover;border:4px solid white;background:url(${p.avatar}) center/cover;`;
+      zoomImg.style.display = 'block';
+      zoomInit.style.display = 'none';
+    } else {
+      zoomImg.style.display = 'none';
+      zoomInit.style.background = colorFor(name);
+      zoomInit.textContent = initials(name);
+      zoomInit.style.display = 'flex';
+    }
+  });
+  document.getElementById('avatarZoomOverlay').classList.add('show');
+}
+
+function zoomMyAvatar(e) {
+  e.stopPropagation();
+  if (!myProfile.avatar) return;
+  const zoomImg = document.getElementById('avatarZoomImg');
+  const zoomInit = document.getElementById('avatarZoomInitial');
+  zoomImg.style.cssText = `width:220px;height:220px;border-radius:50%;object-fit:cover;border:4px solid white;background:url(${myProfile.avatar}) center/cover;`;
+  zoomImg.style.display = 'block';
+  zoomInit.style.display = 'none';
+  document.getElementById('avatarZoomName').textContent = myNickname;
+  const statusLabel = { online:'🟢 온라인', busy:'🔴 바쁨', away:'🟡 자리비움' };
+  document.getElementById('avatarZoomStatus').textContent = (statusLabel[myProfile.status]||'') + (myProfile.statusMsg ? ' · ' + myProfile.statusMsg : '');
+  document.getElementById('avatarZoomOverlay').classList.add('show');
+}
+
+function closeAvatarZoom() {
+  document.getElementById('avatarZoomOverlay').classList.remove('show');
+}
+
+// ── 프로필 사진 연혁 ──
+function openAvatarHistory() {
+  const nickname = document.getElementById('pcName').textContent;
+  document.getElementById('avatarHistoryModal').classList.add('show');
+  const grid = document.getElementById('avatarHistoryGrid');
+  grid.innerHTML = '<div class="avatar-history-empty">불러오는 중...</div>';
+
+  db.ref('avatarHistory/'+nickname).orderByChild('changedAt').once('value', snap => {
+    const data = snap.val();
+    grid.innerHTML = '';
+
+    // 현재 프로필 사진도 포함
+    getProfile(nickname, p => {
+      const allHistory = [];
+      if (data) {
+        Object.values(data).forEach(h => allHistory.push(h));
+      }
+      // 최신순 정렬
+      allHistory.sort((a,b) => b.changedAt - a.changedAt);
+
+      if (!allHistory.length) {
+        grid.innerHTML = '<div class="avatar-history-empty" style="grid-column:span 3">아직 프로필 사진 연혁이 없어요</div>';
+        return;
+      }
+
+      allHistory.forEach((h, idx) => {
+        const item = document.createElement('div');
+        item.className = 'avatar-history-item';
+        item.onclick = () => {
+          // 클릭 시 확대
+          const zoomImg = document.getElementById('avatarZoomImg');
+          const zoomInit = document.getElementById('avatarZoomInitial');
+          zoomImg.style.cssText = `width:220px;height:220px;border-radius:50%;object-fit:cover;border:4px solid white;background:url(${h.avatar}) center/cover;display:block;`;
+          zoomInit.style.display = 'none';
+          document.getElementById('avatarZoomName').textContent = nickname;
+          document.getElementById('avatarZoomStatus').textContent = fmtHistoryDate(h.changedAt);
+          document.getElementById('avatarZoomOverlay').classList.add('show');
+        };
+
+        const d = new Date(h.changedAt);
+        const dateStr = fmtHistoryDate(h.changedAt);
+        const isCurrent = idx === 0;
+
+        item.innerHTML =
+          `<img class="avatar-history-img" src="${h.avatar}" alt="프로필 사진" />`+
+          (isCurrent ? `<span class="avatar-history-current">현재</span>` : `<span class="avatar-history-date">${dateStr}</span>`);
+        grid.appendChild(item);
+      });
+    });
+  });
+}
+
+function fmtHistoryDate(ts) {
+  const d = new Date(ts);
+  const months = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
+  return `${d.getFullYear()}. ${months[d.getMonth()]} ${d.getDate()}일`;
+}
+
+function closeAvatarHistory(e) {
+  if (e.target === document.getElementById('avatarHistoryModal'))
+    document.getElementById('avatarHistoryModal').classList.remove('show');
+}
+
+// ── 스티커 ──
+const STICKERS = [
+  { id:'thumbs', label:'엄지척', anim:'thumbsUp', svg:`<ellipse cx="50" cy="48" rx="28" ry="26" fill="#FFD580"/><ellipse cx="38" cy="30" rx="6" ry="8" fill="#FFD580"/><ellipse cx="62" cy="30" rx="6" ry="8" fill="#FFD580"/><circle cx="38" cy="30" r="3" fill="#FFD580"/><circle cx="62" cy="30" r="3" fill="#FFD580"/><ellipse cx="42" cy="44" rx="4" ry="3" fill="#333"/><ellipse cx="58" cy="44" rx="4" ry="3" fill="#333"/><circle cx="43" cy="43" r="1.5" fill="white"/><circle cx="59" cy="43" r="1.5" fill="white"/><path d="M43 55 Q50 60 57 55" stroke="#c0706a" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="44" y="68" width="12" height="18" rx="6" fill="#FFD580"/><path d="M38 72 Q30 65 32 58 Q34 52 40 55" fill="#FFD580"/><path d="M56 72 Q64 72 64 78 Q64 84 56 84" fill="#FFD580"/>` },
+  { id:'heart', label:'사랑해', anim:'float', svg:`<ellipse cx="50" cy="52" rx="26" ry="24" fill="#FFD580"/><ellipse cx="38" cy="34" rx="6" ry="8" fill="#FFD580"/><ellipse cx="62" cy="34" rx="6" ry="8" fill="#FFD580"/><circle cx="38" cy="34" r="3" fill="#FFD580"/><circle cx="62" cy="34" r="3" fill="#FFD580"/><ellipse cx="43" cy="49" rx="4" ry="3" fill="#333"/><ellipse cx="57" cy="49" rx="4" ry="3" fill="#333"/><circle cx="44" cy="48" r="1.5" fill="white"/><circle cx="58" cy="48" r="1.5" fill="white"/><path d="M44 60 Q50 66 56 60" stroke="#c0706a" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M40 30 Q40 24 46 24 Q50 24 50 28 Q50 24 54 24 Q60 24 60 30 Q60 36 50 42 Q40 36 40 30Z" fill="#FF6B8A"/>` },
+  { id:'laugh', label:'빵터짐', anim:'laugh', svg:`<ellipse cx="50" cy="52" rx="28" ry="26" fill="#FFD580"/><ellipse cx="38" cy="34" rx="6" ry="8" fill="#FFD580"/><ellipse cx="62" cy="34" rx="6" ry="8" fill="#FFD580"/><circle cx="38" cy="34" r="3" fill="#FFD580"/><circle cx="62" cy="34" r="3" fill="#FFD580"/><path d="M38 47 Q40 44 42 47" stroke="#333" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M58 47 Q60 44 62 47" stroke="#333" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M34 53 Q50 68 66 53 Q66 72 50 72 Q34 72 34 53Z" fill="#c0706a"/><ellipse cx="50" cy="68" rx="8" ry="4" fill="#FFB5A0"/>` },
+  { id:'fire', label:'불꽃', anim:'float', svg:`<ellipse cx="50" cy="58" rx="26" ry="24" fill="#FFD580"/><ellipse cx="38" cy="40" rx="6" ry="8" fill="#FFD580"/><ellipse cx="62" cy="40" rx="6" ry="8" fill="#FFD580"/><circle cx="38" cy="40" r="3" fill="#FFD580"/><circle cx="62" cy="40" r="3" fill="#FFD580"/><ellipse cx="43" cy="55" rx="4" ry="3" fill="#333"/><ellipse cx="57" cy="55" rx="4" ry="3" fill="#333"/><circle cx="44" cy="54" r="1.5" fill="white"/><circle cx="58" cy="54" r="1.5" fill="white"/><path d="M50 15 Q53 22 50 26 Q47 20 50 15Z" fill="#FF4500"/><path d="M44 18 Q47 27 43 32 Q39 25 44 18Z" fill="#FF6600"/><path d="M56 18 Q59 27 57 32 Q53 25 56 18Z" fill="#FF6600"/>` },
+  { id:'party', label:'축하해', anim:'celebrate', svg:`<ellipse cx="50" cy="58" rx="26" ry="24" fill="#FFD580"/><ellipse cx="38" cy="40" rx="6" ry="8" fill="#FFD580"/><ellipse cx="62" cy="40" rx="6" ry="8" fill="#FFD580"/><circle cx="38" cy="40" r="3" fill="#FFD580"/><circle cx="62" cy="40" r="3" fill="#FFD580"/><path d="M40 54 Q43 50 46 54" stroke="#333" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M54 54 Q57 50 60 54" stroke="#333" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M43 66 Q50 73 57 66" stroke="#c0706a" stroke-width="2.5" fill="none" stroke-linecap="round"/><circle cx="20" cy="20" r="4" fill="#FF6B8A"/><circle cx="80" cy="15" r="3" fill="#66CCFF"/><circle cx="75" cy="35" r="4" fill="#FFD700"/>` },
+  { id:'cry', label:'엉엉', anim:'cry', svg:`<ellipse cx="50" cy="52" rx="28" ry="26" fill="#FFD580"/><ellipse cx="38" cy="34" rx="6" ry="8" fill="#FFD580"/><ellipse cx="62" cy="34" rx="6" ry="8" fill="#FFD580"/><circle cx="38" cy="34" r="3" fill="#FFD580"/><circle cx="62" cy="34" r="3" fill="#FFD580"/><path d="M36 48 Q40 45 44 48" stroke="#333" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M56 48 Q60 45 64 48" stroke="#333" stroke-width="2.5" fill="none" stroke-linecap="round"/><ellipse cx="40" cy="49" rx="5" ry="3.5" fill="#aad4f5" opacity="0.8"/><ellipse cx="60" cy="49" rx="5" ry="3.5" fill="#aad4f5" opacity="0.8"/><path d="M43 60 Q50 56 57 60" stroke="#c0706a" stroke-width="2.5" fill="none" stroke-linecap="round"/><ellipse cx="35" cy="62" rx="3" ry="6" fill="#66CCFF" opacity="0.8"/><ellipse cx="65" cy="62" rx="3" ry="6" fill="#66CCFF" opacity="0.8"/>` },
+  { id:'clap', label:'짝짝짝', anim:'celebrate', svg:`<ellipse cx="50" cy="48" rx="26" ry="24" fill="#FFD580"/><ellipse cx="38" cy="30" rx="6" ry="8" fill="#FFD580"/><ellipse cx="62" cy="30" rx="6" ry="8" fill="#FFD580"/><circle cx="38" cy="30" r="3" fill="#FFD580"/><circle cx="62" cy="30" r="3" fill="#FFD580"/><path d="M40 44 Q43 40 46 44" stroke="#333" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M54 44 Q57 40 60 44" stroke="#333" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M43 56 Q50 62 57 56" stroke="#c0706a" stroke-width="2" fill="none" stroke-linecap="round"/><ellipse cx="28" cy="72" rx="14" ry="8" fill="#FFD580" transform="rotate(-20 28 72)"/><ellipse cx="72" cy="72" rx="14" ry="8" fill="#FFD580" transform="rotate(20 72 72)"/>` },
+  { id:'skull', label:'뒤집힘', anim:'skull', svg:`<ellipse cx="50" cy="46" rx="28" ry="30" fill="#F0F0F0"/><ellipse cx="38" cy="26" rx="7" ry="9" fill="#F0F0F0"/><ellipse cx="62" cy="26" rx="7" ry="9" fill="#F0F0F0"/><ellipse cx="38" cy="42" rx="8" ry="7" fill="#222"/><ellipse cx="62" cy="42" rx="8" ry="7" fill="#222"/><circle cx="36" cy="40" r="3" fill="white" opacity="0.8"/><circle cx="60" cy="40" r="3" fill="white" opacity="0.8"/><ellipse cx="50" cy="53" rx="4" ry="3" fill="#222"/><rect x="34" y="62" width="8" height="10" rx="2" fill="#F0F0F0" stroke="#ddd" stroke-width="1"/><rect x="46" y="62" width="8" height="10" rx="2" fill="#F0F0F0" stroke="#ddd" stroke-width="1"/><rect x="58" y="62" width="8" height="10" rx="2" fill="#F0F0F0" stroke="#ddd" stroke-width="1"/>` },
+,
+  { id:'happy3', label:'행복해2', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="pinkBgH3" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFD6E0"/><stop offset="100%" stop-color="#FFA6C9"/></radialGradient><style>@keyframes softBounceH3{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}@keyframes heartPulseH3{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}.gureum-body-h3{animation:softBounceH3 2s ease-in-out infinite;transform-origin:center bottom}.heart-pulse-h3{animation:heartPulseH3 1.6s ease-in-out infinite;transform-origin:center}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#pinkBgH3)"/><path class="heart-pulse-h3" d="M 90 120 C 75 100, 55 120, 90 150 C 125 120, 105 100, 90 120 Z" fill="#FF527B" stroke="#FFFFFF" stroke-width="6"/><path class="heart-pulse-h3" d="M 410 125 C 395 105, 375 125, 410 155 C 445 125, 425 105, 410 125 Z" fill="#FF527B" stroke="#FFFFFF" stroke-width="6"/><g class="gureum-body-h3"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 430, 290 430, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#5C3A21" stroke-width="16" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFA3B1"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFA3B1"/><ellipse cx="165" cy="285" rx="20" ry="12" fill="#FFA3B1" opacity="0.8"/><ellipse cx="335" cy="285" rx="20" ry="12" fill="#FFA3B1" opacity="0.8"/><circle cx="195" cy="240" r="22" fill="#1C1A19"/><circle cx="191" cy="236" r="6" fill="#FFFFFF"/><circle cx="305" cy="240" r="22" fill="#1C1A19"/><circle cx="301" cy="236" r="6" fill="#FFFFFF"/><polygon points="250,254 245,247 255,247" fill="#FF527B"/><path d="M 228 262 C 228 262, 233 292, 250 292 C 267 292, 272 262, 272 262 Z" fill="#D64567" stroke="#5C3A21" stroke-width="7"/></g><text x="250" y="445" font-family="sans-serif" font-size="52" font-weight="900" fill="#2B1400" text-anchor="middle" stroke="#FFFFFF" stroke-width="12" paint-order="stroke fill">행복해</text></svg>` },
+  { id:'moji', label:'뭐지?', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="yellowBgM" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFFDF0"/><stop offset="100%" stop-color="#FCE688"/></radialGradient><style>@keyframes gureumTiltM{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(6deg)}}.gureum-tilt-m{animation:gureumTiltM 2.5s ease-in-out infinite;transform-origin:250px 360px}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#yellowBgM)"/><path d="M 395 115 C 395 95, 418 95, 418 115 C 418 130, 405 135, 405 148" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/><circle cx="405" cy="162" r="4.5" fill="#5C3A21"/><g class="gureum-tilt-m"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 430, 290 430, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#5C3A21" stroke-width="16" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFA3B1"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFA3B1"/><circle cx="195" cy="245" r="23" fill="#1C1A19"/><circle cx="192" cy="240" r="6" fill="#FFFFFF"/><circle cx="305" cy="245" r="23" fill="#1C1A19"/><circle cx="302" cy="240" r="6" fill="#FFFFFF"/><polygon points="250,256 245,250 255,250" fill="#FF527B"/><path d="M 233 268 Q 243 271 250 258 Q 257 271 267 268" fill="none" stroke="#5C3A21" stroke-width="5" stroke-linecap="round"/></g><rect x="140" y="395" width="220" height="65" rx="20" fill="#FFFFFF" stroke="#5C3A21" stroke-width="6"/><text x="250" y="440" font-family="sans-serif" font-size="34" font-weight="900" fill="#2B1400" text-anchor="middle">뭐지?</text></svg>` },
+  { id:'jolly', label:'졸려...', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="purpleBgJ" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#F3E5F5"/><stop offset="100%" stop-color="#D1C4E9"/></radialGradient><style>@keyframes sleepyJ{0%,100%{transform:translateY(0)}50%{transform:translateY(12px) scaleY(0.97)}}.gureum-sleepy-j{animation:sleepyJ 3s ease-in-out infinite;transform-origin:center bottom}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#purpleBgJ)"/><g class="gureum-sleepy-j"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 430, 290 430, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#5C3A21" stroke-width="16" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFA3B1"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFA3B1"/><path d="M 175 240 Q 195 252 215 240" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/><path d="M 285 240 Q 305 252 325 240" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/><polygon points="250,256 245,250 255,250" fill="#FF527B"/><path d="M 235 272 Q 250 280 265 272" fill="none" stroke="#5C3A21" stroke-width="5" stroke-linecap="round"/></g><rect x="140" y="395" width="220" height="65" rx="20" fill="#FFFFFF" stroke="#5C3A21" stroke-width="6"/><text x="250" y="440" font-family="sans-serif" font-size="34" font-weight="900" fill="#2B1400" text-anchor="middle">졸려...</text></svg>` },
+  { id:'knock', label:'똑똑', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="gureumBgK" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#F0F9FF"/><stop offset="100%" stop-color="#E0F2FE"/></radialGradient><style>@keyframes knockPeekK{0%,100%{transform:translateY(5px) rotate(0deg)}50%{transform:translateY(-12px) rotate(1deg)}}@keyframes knockWaveK{0%,100%{opacity:0;transform:scale(0.8)}50%{opacity:1;transform:scale(1.1)}}.gureum-knock-k{animation:knockPeekK 2s ease-in-out infinite;transform-origin:center bottom}.knock-fx-k{animation:knockWaveK 1s ease-in-out infinite;transform-origin:380px 140px}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#gureumBgK)"/><g class="knock-fx-k"><path d="M 360 120 Q 380 110 390 130" fill="none" stroke="#0284C7" stroke-width="4" stroke-linecap="round"/><path d="M 370 110 Q 395 95 405 120" fill="none" stroke="#0284C7" stroke-width="3" stroke-linecap="round"/></g><g class="gureum-knock-k"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 420, 290 420, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#6B5B52" stroke-width="12" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFB4C2"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFB4C2"/><ellipse cx="165" cy="285" rx="18" ry="10" fill="#FFB4C2" opacity="0.6"/><ellipse cx="335" cy="285" rx="18" ry="10" fill="#FFB4C2" opacity="0.6"/><circle cx="195" cy="242" r="23" fill="#1A1817"/><circle cx="192" cy="237" r="6" fill="#FFFFFF"/><circle cx="305" cy="242" r="23" fill="#1A1817"/><circle cx="302" cy="237" r="6" fill="#FFFFFF"/><polygon points="250,256 244,249 256,249" fill="#FF6B8B"/><path d="M 230 268 Q 242 272 250 259 Q 258 272 270 268" fill="none" stroke="#6B5B52" stroke-width="5" stroke-linecap="round"/><circle cx="340" cy="330" r="18" fill="#FFFFFF" stroke="#6B5B52" stroke-width="5"/><line x1="333" y1="322" x2="333" y2="332" stroke="#6B5B52" stroke-width="3" stroke-linecap="round"/><line x1="340" y1="320" x2="340" y2="332" stroke="#6B5B52" stroke-width="3" stroke-linecap="round"/><line x1="347" y1="322" x2="347" y2="332" stroke="#6B5B52" stroke-width="3" stroke-linecap="round"/></g><rect x="140" y="395" width="220" height="65" rx="20" fill="#FFFFFF" stroke="#6B5B52" stroke-width="6"/><text x="250" y="442" font-family="sans-serif" font-size="34" font-weight="900" fill="#2B1400" text-anchor="middle">똑똑</text></svg>` },
+  { id:'yobo', label:'여보~~', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="loveBgY" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFF0F5"/><stop offset="100%" stop-color="#FFD1DC"/></radialGradient><style>@keyframes gureumAegyoY{0%,100%{transform:rotate(-3deg) translateX(-2px)}50%{transform:rotate(3deg) translateX(2px)}}@keyframes heartFloatY{0%{transform:translateY(20px) scale(0.8);opacity:0}50%{opacity:1}100%{transform:translateY(-30px) scale(1.1);opacity:0}}.gureum-love-y{animation:gureumAegyoY 1.8s ease-in-out infinite;transform-origin:center bottom}.float-h1-y{animation:heartFloatY 2s infinite;transform-origin:100px 150px}.float-h2-y{animation:heartFloatY 2s infinite 1s;transform-origin:400px 150px}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#loveBgY)"/><path class="float-h1-y" d="M 100 130 C 88 115, 72 130, 100 152 C 128 130, 112 115, 100 130 Z" fill="#FF477E"/><path class="float-h2-y" d="M 400 130 C 388 115, 372 130, 400 152 C 428 130, 412 115, 400 130 Z" fill="#FF477E"/><g class="gureum-love-y"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 420, 290 420, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#6B5B52" stroke-width="12" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFB4C2"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFB4C2"/><ellipse cx="160" cy="285" rx="22" ry="12" fill="#FFB4C2" opacity="0.8"/><ellipse cx="340" cy="285" rx="22" ry="12" fill="#FFB4C2" opacity="0.8"/><path d="M 175 245 Q 195 225 215 245" fill="none" stroke="#1A1817" stroke-width="7" stroke-linecap="round"/><path d="M 285 245 Q 305 225 325 245" fill="none" stroke="#1A1817" stroke-width="7" stroke-linecap="round"/><polygon points="250,254 244,247 256,247" fill="#FF6B8B"/><path d="M 233 260 C 233 260, 238 288, 250 288 C 262 288, 267 260, 267 260 Z" fill="#FF477E" stroke="#6B5B52" stroke-width="5"/></g><rect x="130" y="395" width="240" height="65" rx="20" fill="#FFFFFF" stroke="#6B5B52" stroke-width="6"/><text x="250" y="442" font-family="sans-serif" font-size="36" font-weight="900" fill="#FF477E" text-anchor="middle">여보~~</text></svg>` },
+  { id:'jagiya', label:'쟈깅~~', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="honeyBgJ" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFFDF2"/><stop offset="100%" stop-color="#FFE5A3"/></radialGradient><style>@keyframes gureumPulseJ{0%,100%{transform:scale(1) translateY(0)}50%{transform:scale(1.05) translateY(-5px)}}.gureum-honey-j{animation:gureumPulseJ 1.5s ease-in-out infinite;transform-origin:center bottom}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#honeyBgJ)"/><path d="M 120 110 Q 110 95 125 90 Q 140 95 130 110 Z" fill="#FF6B8B"/><path d="M 370 110 Q 360 95 375 90 Q 390 95 380 110 Z" fill="#FF6B8B"/><g class="gureum-honey-j"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 420, 290 420, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#6B5B52" stroke-width="12" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFB4C2"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFB4C2"/><ellipse cx="165" cy="285" rx="16" ry="10" fill="#FFB4C2" opacity="0.7"/><ellipse cx="335" cy="285" rx="16" ry="10" fill="#FFB4C2" opacity="0.7"/><circle cx="195" cy="242" r="24" fill="#1A1817"/><circle cx="190" cy="236" r="7" fill="#FFFFFF"/><circle cx="305" cy="242" r="24" fill="#1A1817"/><circle cx="300" cy="236" r="7" fill="#FFFFFF"/><polygon points="250,256 244,249 256,249" fill="#FF6B8B"/><path d="M 233 268 Q 243 271 250 258 Q 257 271 267 268" fill="none" stroke="#6B5B52" stroke-width="5" stroke-linecap="round"/></g><rect x="130" y="395" width="240" height="65" rx="20" fill="#FFFFFF" stroke="#6B5B52" stroke-width="6"/><text x="250" y="442" font-family="sans-serif" font-size="34" font-weight="900" fill="#D32F2F" text-anchor="middle">쟈깅~~</text></svg>` },
+  { id:'work', label:'출근', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="workBgW" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#F0F9FF"/><stop offset="100%" stop-color="#E0F2FE"/></radialGradient><style>@keyframes slightBounceW{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}.gureum-work-w{animation:slightBounceW 2.5s ease-in-out infinite;transform-origin:center bottom}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#workBgW)"/><g class="gureum-work-w"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 420, 290 420, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#6B5B52" stroke-width="12" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFCCD5"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFCCD5"/><circle cx="195" cy="240" r="22" fill="#1C1A19"/><circle cx="191" cy="236" r="6" fill="#FFFFFF"/><circle cx="305" cy="240" r="22" fill="#1C1A19"/><circle cx="301" cy="236" r="6" fill="#FFFFFF"/><polygon points="250,254 245,247 255,247" fill="#FF527B"/><path d="M 235 272 Q 250 280 265 272" fill="none" stroke="#6B5B52" stroke-width="5" stroke-linecap="round"/><rect x="220" y="320" width="60" height="40" rx="10" fill="#6B5B52" stroke="#FFFFFF" stroke-width="5"/></g><rect x="140" y="395" width="220" height="65" rx="20" fill="#FFFFFF" stroke="#6B5B52" stroke-width="6"/><text x="250" y="442" font-family="sans-serif" font-size="34" font-weight="900" fill="#2B1400" text-anchor="middle">출근</text></svg>` },
+  { id:'home', label:'퇴근', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="homeBgH" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFF8E1"/><stop offset="100%" stop-color="#FFE082"/></radialGradient><style>@keyframes happyJumpH{0%,100%{transform:translateY(10px) rotate(0deg)}50%{transform:translateY(-25px) rotate(3deg)}}@keyframes starFlashH{0%,100%{transform:scale(0.6) rotate(0deg);opacity:0.4}50%{transform:scale(1.2) rotate(45deg);opacity:1}}.gureum-home-h{animation:happyJumpH 0.6s ease-in-out infinite;transform-origin:center bottom}.star-h1{animation:starFlashH 0.6s infinite;transform-origin:80px 160px}.star-h2{animation:starFlashH 0.6s infinite 0.3s;transform-origin:420px 160px}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#homeBgH)"/><path class="star-h1" d="M80,140 L85,153 L98,155 L88,165 L92,178 L80,170 L68,178 L72,165 L62,155 L75,153 Z" fill="#FFB300"/><path class="star-h2" d="M420,140 L425,153 L438,155 L428,165 L432,178 L420,170 L408,178 L412,165 L402,155 L415,153 Z" fill="#FFB300"/><g class="gureum-home-h"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 420, 290 420, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#6B5B52" stroke-width="12" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFCCD5"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFCCD5"/><circle cx="195" cy="240" r="22" fill="#1C1A19"/><circle cx="191" cy="236" r="6" fill="#FFFFFF"/><circle cx="305" cy="240" r="22" fill="#1C1A19"/><circle cx="301" cy="236" r="6" fill="#FFFFFF"/><polygon points="250,254 245,247 255,247" fill="#FF527B"/><path d="M 233 260 C 233 260, 238 290, 250 290 C 262 290, 267 260, 267 260 Z" fill="#FF758F" stroke="#6B5B52" stroke-width="6"/></g><rect x="140" y="395" width="220" height="65" rx="20" fill="#FFFFFF" stroke="#6B5B52" stroke-width="6"/><text x="250" y="440" font-family="sans-serif" font-size="34" font-weight="900" fill="#FF6F00" text-anchor="middle">퇴근</text></svg>` },
+  { id:'ma', label:'마!!', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="angryBgM" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFEAEA"/><stop offset="100%" stop-color="#FFADAD"/></radialGradient><style>@keyframes angryShakingM{0%,100%{transform:translate(0,0)}20%{transform:translate(-3px,2px)}40%{transform:translate(2px,-2px)}60%{transform:translate(-2px,-1px)}80%{transform:translate(3px,1px)}}@keyframes punchRightM{0%,100%{transform:translateX(0)}50%{transform:translateX(30px)}}@keyframes punchLeftM{0%,100%{transform:translateX(0)}50%{transform:translateX(-30px)}}.gureum-angry-m{animation:angryShakingM 0.15s linear infinite}.punch-r-m{animation:punchRightM 0.5s ease-in-out infinite;transform-origin:center}.punch-l-m{animation:punchLeftM 0.5s ease-in-out infinite 0.25s;transform-origin:center}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#angryBgM)"/><g class="gureum-angry-m"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 420, 290 420, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#6B5B52" stroke-width="12" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFCCD5"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFCCD5"/><circle cx="195" cy="240" r="22" fill="#1C1A19"/><circle cx="191" cy="236" r="6" fill="#FFFFFF"/><circle cx="305" cy="240" r="22" fill="#1C1A19"/><circle cx="301" cy="236" r="6" fill="#FFFFFF"/><polygon points="250,254 245,247 255,247" fill="#FF527B"/><path d="M 230 285 L 270 285 M 240 280 L 245 290 M 260 280 L 255 290" fill="none" stroke="#6B5B52" stroke-width="6" stroke-linecap="round"/><path class="punch-r-m" d="M 200 350 L 240 370 M 200 370 L 240 350" fill="none" stroke="#FF1E27" stroke-width="10" stroke-linecap="round"/><path class="punch-l-m" d="M 300 350 L 260 370 M 300 370 L 260 350" fill="none" stroke="#FF1E27" stroke-width="10" stroke-linecap="round"/></g><rect x="140" y="395" width="220" height="65" rx="20" fill="#FFFFFF" stroke="#6B5B52" stroke-width="6"/><text x="250" y="445" font-family="sans-serif" font-size="52" font-weight="900" fill="#2B1400" text-anchor="middle" stroke="#FFFFFF" stroke-width="12" paint-order="stroke fill">마!!</text></svg>` },
+  { id:'ingan', label:'인간아', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="annoyedBgI" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#F5F5F5"/><stop offset="100%" stop-color="#CFD8DC"/></radialGradient><style>@keyframes annoyedShrugI{0%,100%{transform:translateX(0) rotate(0deg)}25%{transform:translateX(-4px) rotate(-1.5deg)}75%{transform:translateX(4px) rotate(1.5deg)}}.gureum-annoyed-i{animation:annoyedShrugI 0.4s ease-in-out infinite;transform-origin:center bottom}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#annoyedBgI)"/><g class="gureum-annoyed-i"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 420, 290 420, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#6B5B52" stroke-width="12" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFCCD5"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFCCD5"/><circle cx="195" cy="240" r="22" fill="#1C1A19"/><circle cx="191" cy="236" r="6" fill="#FFFFFF"/><circle cx="305" cy="240" r="22" fill="#1C1A19"/><circle cx="301" cy="236" r="6" fill="#FFFFFF"/><polygon points="250,254 245,247 255,247" fill="#FF527B"/><path d="M 225 275 Q 240 260 265 280" fill="none" stroke="#6B5B52" stroke-width="7" stroke-linecap="round"/></g><rect x="120" y="395" width="260" height="65" rx="20" fill="#FFFFFF" stroke="#6B5B52" stroke-width="6"/><text x="250" y="440" font-family="sans-serif" font-size="34" font-weight="900" fill="#2B1400" text-anchor="middle">인간아</text></svg>` },
+  { id:'daebak', label:'대애박', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="cyanBgD" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#E0F7FA"/><stop offset="100%" stop-color="#80DEEA"/></radialGradient><style>@keyframes shockBounceD{0%,100%{transform:translateY(0) scale(1)}30%{transform:translateY(-12px) scale(0.98)}60%{transform:translateY(2px) scale(1.02)}}@keyframes eyeQuakeD{0%,100%{transform:translate(0,0)}25%{transform:translate(-2px,1px)}75%{transform:translate(2px,-1px)}}.cat-shock-d{animation:shockBounceD 0.8s ease-in-out infinite;transform-origin:center bottom}.pupil-quake-d{animation:eyeQuakeD 0.1s linear infinite}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#cyanBgD)"/><path d="M 120 90 L 100 70 M 380 90 L 400 70 M 70 220 L 50 220 M 430 220 L 450 220" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><g class="cat-shock-d"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 430, 290 430, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#5C3A21" stroke-width="16" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFCCD5"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFCCD5"/><g class="pupil-quake-d"><circle cx="195" cy="240" r="24" fill="#5C3A21"/><circle cx="195" cy="240" r="18" fill="#00E5FF"/><circle cx="195" cy="240" r="10" fill="#006064"/><circle cx="188" cy="233" r="5" fill="#FFFFFF"/><circle cx="305" cy="240" r="24" fill="#5C3A21"/><circle cx="305" cy="240" r="18" fill="#00E5FF"/><circle cx="305" cy="240" r="10" fill="#006064"/><circle cx="298" cy="233" r="5" fill="#FFFFFF"/></g><path d="M 170 195 Q 195 190 220 195" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/><path d="M 280 195 Q 305 190 330 195" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/><ellipse cx="250" cy="285" rx="12" ry="16" fill="#5C3A21"/><ellipse cx="250" cy="289" rx="8" ry="10" fill="#FF8FA3"/><polygon points="250,263 246,257 254,257" fill="#FF9EA9"/></g><rect x="140" y="395" width="220" height="65" rx="20" fill="#FFFFFF" stroke="#5C3A21" stroke-width="6"/><text x="250" y="440" font-family="sans-serif" font-size="34" font-weight="900" fill="#2B1400" text-anchor="middle">대애박</text></svg>` },
+  { id:'gaja', label:'가즈아!', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="orangeBgG" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFF8E1"/><stop offset="100%" stop-color="#FFE082"/></radialGradient><style>@keyframes hyperJumpG{0%,100%{transform:translateY(10px)}50%{transform:translateY(-25px)}}@keyframes starFlashG{0%,100%{transform:scale(0.6) rotate(0deg);opacity:0.4}50%{transform:scale(1.2) rotate(45deg);opacity:1}}.cat-jump-g{animation:hyperJumpG 0.6s ease-in-out infinite;transform-origin:center bottom}.star-g1{animation:starFlashG 0.6s infinite;transform-origin:80px 160px}.star-g2{animation:starFlashG 0.6s infinite 0.3s;transform-origin:420px 160px}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#orangeBgG)"/><path class="star-g1" d="M80,140 L85,153 L98,155 L88,165 L92,178 L80,170 L68,178 L72,165 L62,155 L75,153 Z" fill="#FFB300"/><path class="star-g2" d="M420,140 L425,153 L438,155 L428,165 L432,178 L420,170 L408,178 L412,165 L402,155 L415,153 Z" fill="#FFB300"/><g class="cat-jump-g"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 430, 290 430, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#5C3A21" stroke-width="16" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFCCD5"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFCCD5"/><ellipse cx="160" cy="275" rx="16" ry="10" fill="#FF8FA3" opacity="0.7"/><ellipse cx="340" cy="275" rx="16" ry="10" fill="#FF8FA3" opacity="0.7"/><path d="M195,225 L199,235 L210,237 L202,245 L205,255 L195,249 L185,255 L188,245 L180,237 L191,235 Z" fill="#FFB300" stroke="#5C3A21" stroke-width="2"/><path d="M305,225 L309,235 L320,237 L312,245 L315,255 L305,249 L295,255 L298,245 L290,237 L301,235 Z" fill="#FFB300" stroke="#5C3A21" stroke-width="2"/><path d="M 230 265 C 230 265, 235 295, 250 295 C 265 295, 270 265, 270 265 Z" fill="#FF527B" stroke="#5C3A21" stroke-width="6"/><polygon points="250,255 246,249 254,249" fill="#FF9EA9"/></g><rect x="130" y="395" width="240" height="65" rx="20" fill="#FFFFFF" stroke="#5C3A21" stroke-width="6"/><text x="250" y="442" font-family="sans-serif" font-size="36" font-weight="900" fill="#FF6F00" text-anchor="middle">가즈아!</text></svg>` },
+  { id:'romgok', label:'롬곡', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="darkBlueBgR" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#E1F5FE"/><stop offset="100%" stop-color="#B3E5FC"/></radialGradient><style>@keyframes cryShakeR{0%,100%{transform:translateY(0)}50%{transform:translateY(5px)}}@keyframes waterfallR{0%{stroke-dashoffset:100}100%{stroke-dashoffset:0}}.cat-cry-r{animation:cryShakeR 0.4s ease-in-out infinite;transform-origin:center bottom}.stream-tear-r{stroke:#29B6F6;stroke-width:14;stroke-linecap:round;stroke-dasharray:40 20;animation:waterfallR 1s linear infinite}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#darkBlueBgR)"/><line class="stream-tear-r" x1="195" y1="245" x2="195" y2="390"/><line class="stream-tear-r" x1="305" y1="245" x2="305" y2="390"/><g class="cat-cry-r"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 430, 290 430, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#5C3A21" stroke-width="16" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFCCD5"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFCCD5"/><ellipse cx="195" cy="245" rx="14" ry="10" fill="#FF8FA3"/><circle cx="195" cy="242" r="6" fill="#5C3A21"/><ellipse cx="305" cy="245" rx="14" ry="10" fill="#FF8FA3"/><circle cx="305" cy="242" r="6" fill="#5C3A21"/><path d="M 235 275 Q 250 295 265 275 Z" fill="#FF527B" stroke="#5C3A21" stroke-width="5"/><polygon points="250,258 246,252 254,252" fill="#FF9EA9"/></g><rect x="150" y="395" width="200" height="65" rx="20" fill="#FFFFFF" stroke="#5C3A21" stroke-width="6"/><text x="250" y="440" font-family="sans-serif" font-size="34" font-weight="900" fill="#01579B" text-anchor="middle">롬곡</text></svg>` },
+  { id:'slupeo', label:'슬퍼요', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="blueBgS" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#E8F4F8"/><stop offset="100%" stop-color="#B9D9EB"/></radialGradient><style>@keyframes sadSwayS{0%,100%{transform:translateY(0) rotate(0deg)}50%{transform:translateY(6px) rotate(-1deg)}}@keyframes tearDropS{0%{transform:translateY(0) scale(0.5);opacity:0}30%{opacity:1}100%{transform:translateY(50px) scale(1);opacity:0}}.cat-sad-s{animation:sadSwayS 2.5s ease-in-out infinite;transform-origin:center bottom}.tear-ls{animation:tearDropS 2s infinite;transform-origin:195px 260px}.tear-rs{animation:tearDropS 2s infinite 1s;transform-origin:305px 260px}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#blueBgS)"/><path class="tear-ls" d="M195,260 Q185,280 195,290 Q205,280 195,260 Z" fill="#76D6FF" stroke="#FFFFFF" stroke-width="3"/><path class="tear-rs" d="M305,260 Q295,280 305,290 Q315,280 305,260 Z" fill="#76D6FF" stroke="#FFFFFF" stroke-width="3"/><g class="cat-sad-s"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 430, 290 430, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#5C3A21" stroke-width="16" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFCCD5"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFCCD5"/><circle cx="195" cy="245" r="22" fill="#5C3A21"/><circle cx="191" cy="241" r="16" fill="#42A5F5"/><circle cx="188" cy="235" r="7" fill="#FFFFFF"/><circle cx="202" cy="252" r="3" fill="#FFFFFF"/><circle cx="305" cy="245" r="22" fill="#5C3A21"/><circle cx="301" cy="241" r="16" fill="#42A5F5"/><circle cx="298" cy="235" r="7" fill="#FFFFFF"/><circle cx="312" cy="252" r="3" fill="#FFFFFF"/><path d="M 175 215 Q 195 225 215 215" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/><path d="M 285 215 Q 305 225 325 215" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/><path d="M 235 285 Q 250 272 265 285" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/><polygon points="250,265 246,259 254,259" fill="#FF9EA9"/></g><text x="250" y="445" font-family="sans-serif" font-size="52" font-weight="900" fill="#2B1400" text-anchor="middle" stroke="#FFFFFF" stroke-width="12" paint-order="stroke fill">슬퍼요</text></svg>` },
+  { id:'hwana', label:'화나!', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="redBgA" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFEAEA"/><stop offset="100%" stop-color="#FFADAD"/></radialGradient><style>@keyframes angryShakingA{0%,100%{transform:translate(0,0)}20%{transform:translate(-3px,2px)}40%{transform:translate(2px,-2px)}60%{transform:translate(-2px,-1px)}80%{transform:translate(3px,1px)}}@keyframes steamPulseA{0%,100%{transform:scale(0.8);opacity:0.5}50%{transform:scale(1.2);opacity:1}}.cat-angry-a{animation:angryShakingA 0.15s linear infinite}.steam-a{animation:steamPulseA 0.8s ease-in-out infinite}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#redBgA)"/><g class="steam-a"><path d="M85,115 Q95,115 95,125 M75,125 Q85,125 85,135 M75,115 L95,135" fill="none" stroke="#FF1E27" stroke-width="7" stroke-linecap="round"/><path d="M415,115 Q405,115 405,125 M425,125 Q415,125 415,135 M425,115 L405,135" fill="none" stroke="#FF1E27" stroke-width="7" stroke-linecap="round"/></g><g class="cat-angry-a"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 430, 290 430, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#5C3A21" stroke-width="16" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFCCD5"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFCCD5"/><path d="M 170 230 L 215 255 M 215 230 L 170 255" fill="none" stroke="#5C3A21" stroke-width="8" stroke-linecap="round"/><path d="M 330 230 L 285 255 M 285 230 L 330 255" fill="none" stroke="#5C3A21" stroke-width="8" stroke-linecap="round"/><path d="M 230 285 L 270 285 M 240 280 L 245 290 M 260 280 L 255 290" fill="none" stroke="#5C3A21" stroke-width="6" stroke-linecap="round"/><polygon points="250,265 246,259 254,259" fill="#FF9EA9"/></g><text x="250" y="445" font-family="sans-serif" font-size="52" font-weight="900" fill="#2B1400" text-anchor="middle" stroke="#FFFFFF" stroke-width="12" paint-order="stroke fill">화나!</text></svg>` },
+  { id:'zzz', label:'꾸르잠...', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="purpleBgZ" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#F3E5F5"/><stop offset="100%" stop-color="#D1C4E9"/></radialGradient><style>@keyframes sleepyNodZ{0%,100%{transform:translateY(0) scaleY(1)}40%{transform:translateY(12px) scaleY(0.96)}50%{transform:translateY(14px) scaleY(0.95)}}@keyframes zFloatZ{0%{transform:translate(0,0) scale(0.6);opacity:0}20%{opacity:1}100%{transform:translate(25px,-60px) scale(1.1);opacity:0}}.cat-sleepy-z{animation:sleepyNodZ 3s ease-in-out infinite;transform-origin:center bottom}.z1z{animation:zFloatZ 2.4s linear infinite;transform-origin:360px 160px}.z2z{animation:zFloatZ 2.4s linear infinite 0.8s;transform-origin:370px 140px}.z3z{animation:zFloatZ 2.4s linear infinite 1.6s;transform-origin:380px 120px}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#purpleBgZ)"/><text class="z1z" x="360" y="160" font-family="sans-serif" font-size="28" font-weight="900" fill="#651FFF">Z</text><text class="z2z" x="375" y="135" font-family="sans-serif" font-size="22" font-weight="900" fill="#7C4DFF">z</text><text class="z3z" x="390" y="115" font-family="sans-serif" font-size="16" font-weight="900" fill="#B388FF">z</text><g class="cat-sleepy-z"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 430, 290 430, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#5C3A21" stroke-width="16" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFCCD5"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFCCD5"/><path d="M 175 240 Q 195 255 215 240" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/><path d="M 285 240 Q 305 255 325 240" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/><ellipse cx="250" cy="275" rx="8" ry="12" fill="#5C3A21"/><ellipse cx="250" cy="275" rx="5" ry="8" fill="#FF8FA3"/><polygon points="250,256 246,250 254,250" fill="#FF9EA9"/></g><rect x="140" y="395" width="220" height="65" rx="20" fill="#FFFFFF" stroke="#5C3A21" stroke-width="6"/><text x="250" y="440" font-family="sans-serif" font-size="34" font-weight="900" fill="#2B1400" text-anchor="middle">꾸르잠...</text></svg>` },
+  { id:'ssap', label:'쌉가능', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="hotPinkBgL" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFF0F3"/><stop offset="100%" stop-color="#FFB3C1"/></radialGradient><style>@keyframes loveSurgeL{0%,100%{transform:scale(1) translateY(0)}50%{transform:scale(1.04) translateY(-6px)}}@keyframes eyeHeartPulseL{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}.cat-love-l{animation:loveSurgeL 1.4s ease-in-out infinite;transform-origin:center bottom}.eye-heart-ll{animation:eyeHeartPulseL 0.7s ease-in-out infinite;transform-origin:195px 235px}.eye-heart-rl{animation:eyeHeartPulseL 0.7s ease-in-out infinite;transform-origin:305px 235px}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#hotPinkBgL)"/><g class="cat-love-l"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 430, 290 430, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#5C3A21" stroke-width="16" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFCCD5"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFCCD5"/><ellipse cx="160" cy="275" rx="18" ry="10" fill="#FF8FA3" opacity="0.7"/><ellipse cx="340" cy="275" rx="18" ry="10" fill="#FF8FA3" opacity="0.7"/><path class="eye-heart-ll" d="M 195 220 C 180 200, 160 220, 195 250 C 230 220, 210 200, 195 220 Z" fill="#FF0A54" stroke="#5C3A21" stroke-width="3"/><path class="eye-heart-rl" d="M 305 220 C 290 200, 270 220, 305 250 C 340 220, 320 200, 305 220 Z" fill="#FF0A54" stroke="#5C3A21" stroke-width="3"/><polygon points="250,254 246,248 254,248" fill="#FF9EA9"/></g><rect x="130" y="395" width="240" height="65" rx="20" fill="#FFFFFF" stroke="#5C3A21" stroke-width="6"/><text x="250" y="442" font-family="sans-serif" font-size="36" font-weight="900" fill="#FF0A54" text-anchor="middle">쌉가능</text></svg>` },
+  { id:'yaya', label:'어이없네!', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="grayBgY" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#F5F5F5"/><stop offset="100%" stop-color="#CFD8DC"/></radialGradient><style>@keyframes annoyedShrugY{0%,100%{transform:translateX(0) rotate(0deg)}25%{transform:translateX(-4px) rotate(-1.5deg)}75%{transform:translateX(4px) rotate(1.5deg)}}.cat-annoyed-y{animation:annoyedShrugY 0.4s ease-in-out infinite;transform-origin:center bottom}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#grayBgY)"/><path d="M 90 100 L 110 120 L 95 130" fill="none" stroke="#FFA000" stroke-width="5" stroke-linecap="round"/><path d="M 410 100 L 390 120 L 405 130" fill="none" stroke="#FFA000" stroke-width="5" stroke-linecap="round"/><g class="cat-annoyed-y"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 430, 290 430, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#5C3A21" stroke-width="16" stroke-linejoin="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFCCD5"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFCCD5"/><path d="M 175 220 L 215 240 M 175 240 L 215 220" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/><circle cx="305" cy="235" r="16" fill="#5C3A21"/><circle cx="302" cy="232" r="10" fill="#42A5F5"/><circle cx="300" cy="228" r="4" fill="#FFFFFF"/><path d="M 225 275 Q 240 260 265 280" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/><polygon points="250,254 246,248 254,248" fill="#FF9EA9"/></g><rect x="80" y="395" width="340" height="65" rx="20" fill="#FFFFFF" stroke="#5C3A21" stroke-width="6"/><text x="250" y="440" font-family="sans-serif" font-size="34" font-weight="900" fill="#2B1400" text-anchor="middle">야야야, 어이없네!</text></svg>` },
+  { id:'hmm', label:'흠터레스팅', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="bgGradHmm" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFFDF3"/><stop offset="100%" stop-color="#FCE688"/></radialGradient></defs><circle cx="250" cy="250" r="230" fill="url(#bgGradHmm)" stroke="#4A2A00" stroke-width="8"/><g id="ui-hmm"><path d="M 390 115 C 390 90, 425 90, 425 115 C 425 135, 405 140, 405 155" fill="none" stroke="#4A2A00" stroke-width="8" stroke-linecap="round"/><circle cx="405" cy="175" r="5" fill="#4A2A00"/><path d="M 430 165 C 430 150, 450 150, 450 165 C 450 177, 440 180, 440 190" fill="none" stroke="#4A2A00" stroke-width="5" stroke-linecap="round"/><circle cx="440" cy="202" r="3.5" fill="#4A2A00"/></g><g transform="rotate(12, 250, 250)"><path d="M 250 100C 170 100, 120 140, 115 220C 100 290, 130 370, 210 385C 220 400, 240 410, 250 410C 260 410, 280 400, 290 385C 370 370, 400 290, 385 220C 380 140, 330 100, 250 100 Z" fill="#FFFFFF" stroke="#4A2A00" stroke-width="16" stroke-linejoin="round"/><path d="M 140 165 C 120 115, 165 95, 185 125" fill="#FFFFFF" stroke="#4A2A00" stroke-width="7" stroke-linecap="round"/><path d="M 148 155 C 135 125, 160 115, 172 132" fill="#FFAAA6"/><path d="M 360 165 C 380 115, 335 95, 315 125" fill="#FFFFFF" stroke="#4A2A00" stroke-width="7" stroke-linecap="round"/><path d="M 352 155 C 365 125, 340 115, 328 132" fill="#FFAAA6"/><ellipse cx="160" cy="280" rx="18" ry="11" fill="#FFB7B2" opacity="0.7"/><ellipse cx="340" cy="280" rx="18" ry="11" fill="#FFB7B2" opacity="0.7"/><ellipse cx="195" cy="240" rx="20" ry="24" fill="#4A2A00"/><ellipse cx="192" cy="236" rx="15" ry="19" fill="#3A86FF"/><ellipse cx="195" cy="240" rx="9" ry="12" fill="#03045E"/><circle cx="187" cy="228" r="6" fill="#FFFFFF"/><ellipse cx="305" cy="235" rx="20" ry="24" fill="#4A2A00"/><ellipse cx="302" cy="231" rx="15" ry="19" fill="#3A86FF"/><ellipse cx="305" cy="235" rx="9" ry="12" fill="#03045E"/><circle cx="297" cy="223" r="6" fill="#FFFFFF"/><path d="M 175 205 Q 195 195 215 210" fill="none" stroke="#4A2A00" stroke-width="6" stroke-linecap="round"/><path d="M 325 195 Q 305 190 285 202" fill="none" stroke="#4A2A00" stroke-width="6" stroke-linecap="round"/><polygon points="250,256 245,250 255,250" fill="#FF9EA9"/><path d="M 233 268 Q 243 271 250 258 Q 257 271 267 268" fill="none" stroke="#4A2A00" stroke-width="5" stroke-linecap="round"/></g><rect x="110" y="395" width="280" height="65" rx="22" fill="#FFFFFF" stroke="#4A2A00" stroke-width="7"/><text x="250" y="440" font-family="Arial Black, sans-serif" font-size="34" font-weight="900" fill="#4A2A00" text-anchor="middle" letter-spacing="-1">흠터레스팅</text></svg>` },
+  { id:'happy2', label:'행복해✨', rawSvg:true, svgContent:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%"><defs><radialGradient id="pinkBgHappy" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFD6E0"/><stop offset="100%" stop-color="#FFA6C9"/></radialGradient><style>@keyframes sBH{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-10px) scale(1.02)}}@keyframes hBH{0%,100%{transform:scale(1)}50%{transform:scale(1.2)}}@keyframes sHBH{0%,100%{transform:scale(1.15)}50%{transform:scale(0.95)}}.cbH{animation:sBH 2s ease-in-out infinite;transform-origin:center bottom}.mhH{animation:hBH 1.6s ease-in-out infinite}.shH{animation:sHBH 1.6s ease-in-out infinite}</style></defs><rect x="15" y="15" width="470" height="470" rx="90" fill="#FFFFFF"/><circle cx="250" cy="250" r="210" fill="url(#pinkBgHappy)"/><path class="mhH" d="M 90 120 C 75 100, 55 120, 90 150 C 125 120, 105 100, 90 120 Z" fill="#FF527B" stroke="#FFFFFF" stroke-width="6"/><path class="shH" d="M 80 215 C 68 200, 52 215, 80 238 C 108 215, 92 200, 80 215 Z" fill="#FF6B8B" stroke="#FFFFFF" stroke-width="5"/><path class="mhH" d="M 410 125 C 395 105, 375 125, 410 155 C 445 125, 425 105, 410 125 Z" fill="#FF527B" stroke="#FFFFFF" stroke-width="6"/><path class="shH" d="M 415 200 C 403 185, 387 200, 415 223 C 443 200, 427 185, 415 200 Z" fill="#FF6B8B" stroke="#FFFFFF" stroke-width="5"/><g class="cbH"><path d="M 250 110 C 175 110, 125 145, 120 225 C 110 280, 130 355, 195 385 C 210 430, 290 430, 305 385 C 370 355, 390 280, 380 225 C 375 145, 325 110, 250 110 Z" fill="#FFFFFF" stroke="#5C3A21" stroke-width="16" stroke-linejoin="round"/><path d="M 142 170 C 130 135, 155 115, 172 135" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/><path d="M 147 165 C 138 140, 155 125, 168 138 Z" fill="#FFA3B1"/><path d="M 358 170 C 370 135, 345 115, 328 135" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/><path d="M 353 165 C 362 140, 345 125, 332 138 Z" fill="#FFA3B1"/><ellipse cx="165" cy="275" rx="22" ry="13" fill="#FFA3B1" opacity="0.85"/><ellipse cx="335" cy="275" rx="22" ry="13" fill="#FFA3B1" opacity="0.85"/><path d="M 175 235 Q 200 210 220 235" fill="none" stroke="#5C3A21" stroke-width="8" stroke-linecap="round"/><path d="M 280 235 Q 300 210 325 235" fill="none" stroke="#5C3A21" stroke-width="8" stroke-linecap="round"/><polygon points="250,250 245,243 255,243" fill="#FF527B"/><path d="M 228 258 C 228 258, 233 292, 250 292 C 267 292, 272 258, 272 258 Z" fill="#D64567" stroke="#5C3A21" stroke-width="7"/><path d="M 228 257 Q 240 263 250 252 Q 260 263 272 257" fill="none" stroke="#5C3A21" stroke-width="7" stroke-linecap="round"/></g><text x="250" y="445" font-family="Arial Black, sans-serif" font-size="52" font-weight="900" fill="#2B1400" text-anchor="middle" stroke="#FFFFFF" stroke-width="12" paint-order="stroke fill">행복해</text></svg>` }
+
+
+const STICKER_ANIMS = {
+  thumbsUp: 'animation:thumbsUp 0.8s ease-in-out infinite;transform-origin:50px 50px',
+  float: 'animation:float 1.2s ease-in-out infinite;transform-origin:50px 50px',
+  laugh: 'animation:laugh 0.5s ease-in-out infinite;transform-origin:50px 50px',
+  celebrate: 'animation:celebrate 0.6s ease-in-out infinite;transform-origin:50px 55px',
+  cry: 'animation:cry 0.6s ease-in-out infinite;transform-origin:50px 50px',
+  skull: 'animation:skull 0.7s ease-in-out infinite;transform-origin:50px 50px',
+};
+
+function makeStickerSVG(sticker, size=64) {
+  if (sticker.rawSvg) {
+    return sticker.svgContent.replace('width="100%" height="100%"', `width="${size}" height="${size}"`);
+  }
+  const anim = STICKER_ANIMS[sticker.anim] || '';
+  return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><style>@keyframes thumbsUp{0%,100%{transform:rotate(0deg)}25%{transform:rotate(-15deg)}75%{transform:rotate(15deg)}}@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}@keyframes laugh{0%,100%{transform:translateY(0)}30%{transform:translateY(-4px)}60%{transform:translateY(-2px)}}@keyframes celebrate{0%,100%{transform:rotate(0deg)scale(1)}25%{transform:rotate(-10deg)scale(1.1)}75%{transform:rotate(10deg)scale(1.1)}}@keyframes cry{0%,100%{transform:translateY(0)}50%{transform:translateY(2px)}}@keyframes skull{0%,100%{transform:rotate(0deg)}25%{transform:rotate(-5deg)scale(1.05)}75%{transform:rotate(5deg)scale(1.05)}}</style><g style="${anim}">${sticker.svg}</g></svg>`;
+}
+
+function openStickerPanel() {
+  const panel = document.getElementById('stickerPanel');
+  if (!panel) return;
+  const grid = document.getElementById('stickerGrid');
+  if (grid && !grid.hasChildNodes()) {
+    STICKERS.forEach(s => {
+      const item = document.createElement('div');
+      item.className = 'sticker-item';
+      item.innerHTML = makeStickerSVG(s, 64) + `<span class="sticker-item-label">${s.label}</span>`;
+      item.onclick = (e) => { e.stopPropagation(); sendSticker(s); };
+      grid.appendChild(item);
+    });
+  }
+  panel.classList.add('show');
+}
+
+function closeStickerPanel(e) {
+  if (e.target === document.getElementById('stickerPanel'))
+    document.getElementById('stickerPanel').classList.remove('show');
+}
+
+function sendSticker(sticker) {
+  if (!currentRoom && !currentDM) return;
+  const path = currentType==='dm' ? 'dms/'+dmKey(myNickname,currentDM) : 'messages/'+currentRoom;
+  db.ref(path).push({ sender:myNickname, type:'sticker', stickerId:sticker.id, ts:Date.now() });
+  if (currentType==='dm') saveDMRecord(currentDM);
+  document.getElementById('stickerPanel').classList.remove('show');
+}
+
+function renderStickerMsg(msg, isMe) {
+  const sticker = STICKERS.find(s=>s.id===msg.stickerId) || STICKERS[0];
+  const wrap = document.createElement('div');
+  if (sticker.rawSvg) {
+    wrap.innerHTML = sticker.svgContent.replace('width="100%" height="100%"', 'width="150" height="150"');
+  } else {
+    wrap.innerHTML = makeStickerSVG(sticker, 120);
+  }
+  return wrap;
+}
+
+// ── 일정 보드 ──
+function openScheduleBoard() {
+  document.getElementById('scheduleBoardModal').classList.add('show');
+  loadScheduleBoard();
+}
+function closeScheduleBoard(e) {
+  if (e.target===document.getElementById('scheduleBoardModal')) document.getElementById('scheduleBoardModal').classList.remove('show');
+}
+
+function loadScheduleBoard() {
+  const body = document.getElementById('scheduleBoardBody');
+  body.innerHTML = '<div class="schedule-board-empty">불러오는 중...</div>';
+  const allSchedules = [];
+
+  db.ref('rooms').once('value', snap => {
+    const rooms = snap.val() || {};
+    const roomIds = Object.keys(rooms);
+    let pending = roomIds.length;
+    if (pending === 0) { renderScheduleBoard([], body); return; }
+
+    roomIds.forEach(roomId => {
+      db.ref('messages/'+roomId).once('value', snap2 => {
+        const data = snap2.val() || {};
+        Object.entries(data).forEach(([msgId, msg]) => {
+          if (msg.type === 'schedule') {
+            allSchedules.push({ ...msg, msgId, path:'messages/'+roomId, roomName: rooms[roomId].name });
+          }
+        });
+        pending--;
+        if (pending === 0) renderScheduleBoard(allSchedules, body);
+      });
+    });
+  });
+}
+
+function renderScheduleBoard(schedules, body) {
+  body.innerHTML = '';
+  if (!schedules.length) {
+    body.innerHTML = '<div class="schedule-board-empty">📅 공유된 일정이 없어요</div>';
+    return;
+  }
+  // 날짜 오름차순 정렬
+  schedules.sort((a,b) => new Date(a.date+' '+a.time) - new Date(b.date+' '+b.time));
+  const months = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
+  const days = ['일','월','화','수','목','금','토'];
+  const now = new Date();
+
+  schedules.forEach(sch => {
+    const d = new Date(sch.date+'T'+sch.time);
+    const isPast = d < now;
+    const item = document.createElement('div');
+    item.className = 'schedule-board-item';
+    item.style.opacity = isPast ? '0.5' : '1';
+
+    const attendance = sch.attendance || {};
+    const yesCount = Object.values(attendance).filter(v=>v==='yes').length;
+    const maybeCount = Object.values(attendance).filter(v=>v==='maybe').length;
+    const noCount = Object.values(attendance).filter(v=>v==='no').length;
+    const myAtt = attendance[myNickname];
+
+    item.innerHTML =
+      `<div class="schedule-board-month">${d.getFullYear()}년 ${months[d.getMonth()]} ${days[d.getDay()]}요일${isPast?' · 지난 일정':''}</div>`+
+      `<div style="display:flex;align-items:center;gap:10px">`+
+        `<div class="schedule-board-date">${d.getDate()}</div>`+
+        `<div style="flex:1">`+
+          `<div class="schedule-board-name">${escHtml(sch.title)}</div>`+
+          `<div class="schedule-board-meta"><span>⏰ ${sch.time}</span>${sch.note?'<span>'+escHtml(sch.note)+'</span>':''}<span style="color:var(--text-light)"># ${escHtml(sch.roomName||'채팅방')}</span></div>`+
+        `</div>`+
+      `</div>`+
+      `<div class="schedule-board-attend">`+
+        (yesCount>0?`<span class="attend-chip yes">✅ ${yesCount}명</span>`:'')+
+        (maybeCount>0?`<span class="attend-chip maybe">🤔 ${maybeCount}명</span>`:'')+
+        (noCount>0?`<span class="attend-chip no">❌ ${noCount}명</span>`:'')+
+        (myAtt?`<span style="font-size:11px;color:var(--text-muted);margin-left:auto">내 응답: ${myAtt==='yes'?'✅ 참석':myAtt==='maybe'?'🤔 미정':'❌ 불참'}</span>`:
+        `<span style="font-size:11px;color:var(--accent);margin-left:auto;cursor:pointer" onclick="document.getElementById('scheduleBoardModal').classList.remove('show')">응답하기 →</span>`)+
+      `</div>`;
+    body.appendChild(item);
+  });
+}
+
+// ── 메시지 검색 ──
+let searchResults = [];
+let searchIdx = -1;
+
+function toggleSearch() {
+  const bar = document.getElementById('searchBar');
+  if (!bar) return;
+  const isOpen = bar.classList.contains('show');
+  if (isOpen) {
+    bar.classList.remove('show');
+    clearSearch();
+  } else {
+    bar.classList.add('show');
+    setTimeout(() => document.getElementById('searchInput')?.focus(), 100);
+  }
+}
+
+function searchMessages() {
+  const q = document.getElementById('searchInput')?.value.trim().toLowerCase();
+  const countEl = document.getElementById('searchCount');
+  clearSearchHighlights();
+  searchResults = [];
+  searchIdx = -1;
+
+  if (!q || q.length < 1) { if(countEl) countEl.textContent=''; return; }
+
+  const bubbles = document.querySelectorAll('#messages .bubble');
+  bubbles.forEach(b => {
+    const text = b.textContent.toLowerCase();
+    if (text.includes(q)) {
+      // 하이라이트
+      b.innerHTML = b.innerHTML.replace(
+        new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'gi'),
+        m => `<mark class="msg-highlight">${m}</mark>`
+      );
+      searchResults.push(b);
+    }
+  });
+
+  if (countEl) countEl.textContent = searchResults.length ? `1 / ${searchResults.length}` : '없음';
+  if (searchResults.length) { searchIdx = 0; jumpToSearch(0); }
+}
+
+function navigateSearch(dir) {
+  if (!searchResults.length) return;
+  searchIdx = (searchIdx + dir + searchResults.length) % searchResults.length;
+  jumpToSearch(searchIdx);
+  const countEl = document.getElementById('searchCount');
+  if (countEl) countEl.textContent = `${searchIdx+1} / ${searchResults.length}`;
+}
+
+function jumpToSearch(idx) {
+  document.querySelectorAll('.msg-highlight-current').forEach(el => el.classList.remove('msg-highlight-current'));
+  const target = searchResults[idx];
+  if (!target) return;
+  const marks = target.querySelectorAll('.msg-highlight');
+  marks.forEach(m => m.classList.add('msg-highlight-current'));
+  target.scrollIntoView({ behavior:'smooth', block:'center' });
+}
+
+function clearSearchHighlights() {
+  document.querySelectorAll('#messages .bubble').forEach(b => {
+    b.querySelectorAll('mark.msg-highlight, mark.msg-highlight-current').forEach(m => {
+      m.replaceWith(document.createTextNode(m.textContent));
+    });
+  });
+}
+
+function clearSearch() {
+  clearSearchHighlights();
+  searchResults = [];
+  searchIdx = -1;
+  const si = document.getElementById('searchInput');
+  const sc = document.getElementById('searchCount');
+  if (si) si.value = '';
+  if (sc) sc.textContent = '';
+}
+
+// ── 이미지 뷰어 (화살표) ──
+let imgList = [];
+let imgCurrentIdx = 0;
+
+function openImgOverlay(url) {
+  // 현재 채팅의 모든 이미지 수집
+  imgList = Array.from(document.querySelectorAll('#messages .chat-img')).map(img => img.src);
+  imgCurrentIdx = imgList.indexOf(url);
+  if (imgCurrentIdx === -1) { imgList = [url]; imgCurrentIdx = 0; }
+  showImgAt(imgCurrentIdx);
+  document.getElementById('imgOverlay').classList.add('show');
+  // 키보드 방향키 지원
+  document.addEventListener('keydown', imgKeyHandler);
+}
+
+function showImgAt(idx) {
+  const img = document.getElementById('imgOverlayImg');
+  const counter = document.getElementById('imgCounter');
+  const prev = document.getElementById('imgPrev');
+  const next = document.getElementById('imgNext');
+  img.style.opacity = '0';
+  setTimeout(() => { img.src = imgList[idx]; img.style.opacity = '1'; }, 100);
+  counter.textContent = `${idx+1} / ${imgList.length}`;
+  prev.classList.toggle('hidden', idx === 0);
+  next.classList.toggle('hidden', idx === imgList.length - 1);
+}
+
+function navigateImg(dir) {
+  const newIdx = imgCurrentIdx + dir;
+  if (newIdx < 0 || newIdx >= imgList.length) return;
+  imgCurrentIdx = newIdx;
+  showImgAt(imgCurrentIdx);
+}
+
+function imgKeyHandler(e) {
+  if (!document.getElementById('imgOverlay').classList.contains('show')) return;
+  if (e.key === 'ArrowLeft') navigateImg(-1);
+  if (e.key === 'ArrowRight') navigateImg(1);
+  if (e.key === 'Escape') closeImgOverlay();
+}
+
+function closeImgOverlay() {
+  document.getElementById('imgOverlay').classList.remove('show');
+  document.removeEventListener('keydown', imgKeyHandler);
+}
+
+// ── 모바일 네비게이션 ──
+function isMobile() { return window.innerWidth <= 768; }
+
+function showChat() {
+  if (!isMobile()) return;
+  document.querySelector('.sidebar').classList.add('hidden');
+  document.getElementById('chatArea').classList.add('visible');
+}
+
+function goBack() {
+  if (!isMobile()) return;
+  document.querySelector('.sidebar').classList.remove('hidden');
+  document.getElementById('chatArea').classList.remove('visible');
+}
+
+// 방/DM 선택시 모바일이면 채팅창으로 전환 (selectRoom/startDM에 showChat() 포함)
+
+// ── 이미지 오버레이 ──
+
+</script>
+</body>
+</html>
